@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from . import review as selfreview
+from . import rules as selrules
 from . import tgwatch
 from .dataguard import clean_price_glitches
 from .features import (EARN, INDUSTRY, INSIDER, INSIDER_HISTORY_DAYS, IndustryPeers, live_features, market_at,
@@ -182,6 +183,18 @@ def _model_rank_ref(journal, mid: str | None, today) -> np.ndarray | None:
     if (today - date.fromisoformat(ref["date"])).days > 6:
         return None
     return np.asarray(ref["q"], dtype=float)
+
+
+def _rule_band_ref(journal, key: str, today) -> set | None:
+    """The tickers the selection rule ranked at the top in the last scan (same rule, at most 6 days old)."""
+    try:
+        row = journal.conn.execute("SELECT value FROM kv WHERE key='rule_band'").fetchone()
+        ref = json.loads(row[0]) if row else None
+    except Exception:  # noqa: BLE001
+        return None
+    if not ref or ref.get("key") != key or (today - date.fromisoformat(ref["date"])).days > 6:
+        return None
+    return set(ref.get("band") or [])
 
 
 def vol_penalty(atr_pct: float | None, settings) -> float:
@@ -383,8 +396,44 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         except Exception as e:  # noqa: BLE001
             log.warning("דירוג המודל לכל השוק נכשל, הבחירה חוזרת לציון המשולב: %s", e)
             pre = None
+    # no tested model: a simple rule that passed the same 5-year test picks instead (radar/rules.py)
+    rule = model.rule if model is not None else None
+    use_rule = (not (use_model and pre is not None) and not (use_model and tickers) and rule is not None
+                and bool(settings.get("scan.pick_by_rule", True)))
+    rpre, rule_band = None, None
+    if use_rule and not tickers:
+        try:
+            universe_ok = [t for t in tech_df.index if t != "SPY"]
+            tf = tech_frame(feats, t_last).reindex(universe_ok)
+            tf["tech_score"] = tech_df["tech_score"].reindex(universe_ok)
+            rpre = selrules.score_day(tf, rule["key"])
+            if not rpre.notna().any():
+                rpre = None
+        except Exception as e:  # noqa: BLE001
+            log.warning("דירוג הכלל לכל השוק נכשל, הבחירה חוזרת לציון המשולב: %s", e)
+            rpre = None
+    elif use_rule and tickers:
+        rule_band = _rule_band_ref(journal, rule["key"], today)
     if tickers:
         cands = list(ranked.index)
+    elif rpre is not None:
+        band_frac = float(rule.get("band_frac") or 0.026)
+        rpct = rpre.rank(pct=True, na_option="top")   # stocks the rule does not take rank lowest
+        n_band = int(np.ceil(band_frac * len(rpre)))
+        top_rule = rpre.dropna().sort_values(ascending=False)
+        n_rule = min(150, max(int(settings.get("scan.model_candidates") or 80), n_band + 10))
+        cands = list(top_rule.index[:n_rule])
+        cands += [t for t in ranked.index[:int(settings.get("scan.tech_candidates") or 30)] if t not in set(cands)]
+        rule_band = set(rpct[rpct >= 1 - band_frac].index)
+        try:   # kept for a single-stock refresh later in the day
+            journal.conn.execute("INSERT OR REPLACE INTO kv VALUES ('rule_band', ?)", (json.dumps(
+                {"date": today.isoformat(), "key": rule["key"], "band": sorted(rule_band)}),))
+            journal.conn.commit()
+        except Exception as e:  # noqa: BLE001
+            log.debug("rule band not kept: %s", e)
+        log.info("הכלל '%s' דירג %d מניות (%d עומדות בתנאים שלו). %d המובילות שלו ועוד %d לפי הסינון הטכני עוברות "
+                 "לבדיקה מעמיקה", selrules.label(rule["key"]), len(rpre), int(rpre.notna().sum()), n_rule,
+                 len(cands) - n_rule)
     elif pre is not None and len(pre):
         n_band = int(np.ceil(model.band_frac * len(pre)))
         n_model = min(150, max(int(settings.get("scan.model_candidates") or 80), n_band + 10))
@@ -444,7 +493,9 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         except Exception as e:  # noqa: BLE001
             log.warning("קריאת ערוצי הטלגרם נכשלה: %s", e)
     weights, factors = effective_weights(settings, journal)
-    plan = (model.plan if use_model and model.plan else None) or base_plan(settings)   # stop, target, holding time
+    rule_active = rule_band is not None   # the rule decides today (a full scan, or a refresh after one)
+    plan = ((model.plan if use_model and model.plan else None) or ((rule or {}).get("plan") if rule_active else None)
+            or base_plan(settings))   # stop, target, holding time
     if model is None or model.quality <= 0:
         weights["model"] = 0.0  # no tested model yet: don't let its empty slot dilute the other signals
     elif rstate.get("drift") == "bad" and rstate.get("model_id") == mid:
@@ -493,7 +544,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         # and already weighs volatility among its features), the penalty would only veto its picks a second time,
         # so the stock keeps its score and the warning stays.
         vol_raw = vol_penalty(num(td.tech.get("atr_pct")), settings)
-        vpen = 0.0 if (use_model and (pre is not None or rank_ref is not None)) else vol_raw
+        vpen = 0.0 if (use_model and (pre is not None or rank_ref is not None)) or rule_active else vol_raw
         upside = max(0.0, upside - vpen)
         risk, risk_reasons = risk_score(td, sigs, filters)
         atr = num(td.tech.get("atr14"))
@@ -531,7 +582,10 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             "prob_live": plive if prob is not None else None, "prob_model": prob_model,
             "bucket": bucket, "_feats": mf, "dollar_vol": num(td.tech.get("dollar_vol20")),
             "model_score": score, "model_pct": pct,
-            "in_band": bool(pct is not None and model is not None and pct >= 1 - model.band_frac),
+            "in_band": (td.ticker in rule_band) if rule_active else
+            bool(pct is not None and model is not None and pct >= 1 - model.band_frac),
+            "rule_score": (None if rpre is None or pd.isna(rpre.get(td.ticker)) else round(float(rpre[td.ticker]), 4))
+            if rule_active else None,
             "prob_hist": {k: hist.get(k) for k in ("ret", "rate", "stop", "win", "n", "band")} if hist else None,
             "exp_base": model.base_ret if model is not None and prob is not None else None,
             "prob_rule": {"mode": model.meta.get("target_mode") or "pct", "r": model.meta.get("target_r"),
@@ -560,9 +614,13 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     if ctx.regime.get("risk_off"):
         max_picks, min_up = max(1, max_picks // 2), min_up + 5
     model_mode = use_model and pre is not None and not tickers
+    rule_mode = rule_active and not tickers
     if model_mode or (tickers and rank_ref is not None):   # a single-stock refresh follows the same rules
         # the model chooses; the other signals can only veto a stock whose overall picture is clearly negative
         min_up = float(settings.get("scan.min_upside_model") or 60)
+    elif rule_active:
+        # the tested rule chooses; the untested signals only veto a stock whose overall picture is clearly negative
+        min_up = float(settings.get("scan.min_upside_rule") or 40)
     # lessons the self-review adopted (found in live results and confirmed on history): those stocks are skipped
     lessons = selfreview.active_lessons(rstate)
     if lessons and results:
@@ -591,7 +649,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             r["why_not"] = "filters"
         elif r["risk"] > settings.get("scan.max_risk_score"):
             r["why_not"] = "risk"
-        elif (model_mode or (tickers and rank_ref is not None)) and not r.get("in_band"):
+        elif (model_mode or (tickers and rank_ref is not None) or rule_active) and not r.get("in_band"):
             r["why_not"] = "band"
         elif r["upside"] < min_up:
             r["why_not"] = "upside"
@@ -599,8 +657,12 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             r["why_not"] = "edge"
         elif r.get("lesson"):
             r["why_not"] = "lesson:" + r["lesson"]["key"]
-    order = (lambda r: -(r.get("model_score") if r.get("model_score") is not None else -9)) if model_mode \
-        else (lambda r: -r["upside"])
+    if model_mode:
+        order = lambda r: -(r.get("model_score") if r.get("model_score") is not None else -9)  # noqa: E731
+    elif rule_mode:
+        order = lambda r: -(r.get("rule_score") if r.get("rule_score") is not None else -9)  # noqa: E731
+    else:
+        order = lambda r: -r["upside"]  # noqa: E731
     passing = sorted([r for r in results if r["why_not"] is None], key=order)
     per_sector = int(settings.get("scan.max_per_sector") or 0)
     picks, count = [], {}
@@ -622,7 +684,8 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         if r["why_not"]:
             k = r["why_not"].split(":")[0]
             skipped[k] = skipped.get(k, 0) + 1
-    log.info("נבחרו %d מניות (%s). לא נבחרו: %s", len(picks), "לפי המודל" if model_mode else "לפי הציון המשולב",
+    log.info("נבחרו %d מניות (%s). לא נבחרו: %s", len(picks), "לפי המודל" if model_mode else
+             f"לפי הכלל '{selrules.label(rule['key'])}'" if rule_mode else "לפי הציון המשולב",
              ", ".join(f"{k} {v}" for k, v in sorted(skipped.items())))
     # the list: picks first in the order they were chosen, then the rest by the model's ranking (or the score)
     rest = sorted([r for r in results if not r["pick"]], key=order)
@@ -669,16 +732,31 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     return {"date": today, "ctx": ctx, "results": results, "picks": picks, "weights": weights, "factors": factors,
             "health": health, "review": review, "degraded": degraded, "plan": plan,
             "telegram": tg_sum, "telegram_feed": tg_feed,
-            "pick_mode": "model" if model_mode else "score",
-            "band_frac": model.band_frac if model_mode else None,
+            "pick_mode": "model" if model_mode else "rule" if rule_mode else "score",
+            "band_frac": model.band_frac if model_mode else float(rule.get("band_frac") or 0.026) if rule_mode else None,
             "learning": learning, "paper": paper, "n_universe": len(meta), "n_screened": len(tech_df),
             "n_deep": len(tds), "demo": demo, "single": bool(tickers),
-            "rules": ("model" if (model_mode or (tickers and rank_ref is not None)) else "score"),
-            "model": _model_summary(model),
+            "rules": ("model" if (model_mode or (tickers and rank_ref is not None)) else "rule" if rule_active
+                      else "score"),
+            "model": _model_summary(model), "method": _method_summary(model, rule_active),
             "spark_dates": [d.strftime("%Y-%m-%d") for d in spark_idx],
             # S&P 500 on the same days: the saved-stocks tab compares a stock with the index since it was saved
             "spy_closes": [None if pd.isna(v) else round(float(v), 4) for v in spy.reindex(spark_idx).values]
             if spy is not None else []}
+
+
+def _method_summary(model: ProbModel | None, rule_active: bool) -> dict | None:
+    """The simple rules checked on 5 years of history: which one picks today, or that none passed."""
+    r = (model.meta.get("rule") if model is not None else None) or {}
+    if not r:
+        return None
+    fin, all_fin = r.get("fin") or {}, r.get("all_fin") or {}
+    return {"active": bool(rule_active), "passed": bool(r.get("passed")), "key": r.get("key"),
+            "label": selrules.label(r.get("key")), "why": r.get("why"), "fin_ret": fin.get("ret"),
+            "fin_spy": fin.get("spy"), "fin_win": fin.get("win"), "fin_n": fin.get("n"), "all_ret": all_fin.get("ret"),
+            "edge_sel": r.get("edge_sel"), "edge_fin": r.get("edge_fin"), "plan": (r.get("plan") or {}).get("he"),
+            "tried": [{k: x.get(k) for k in ("key", "he", "sel_ret", "fin_ret", "edge_sel", "edge_fin")}
+                      for x in r.get("rules") or []]}
 
 
 def _model_summary(model: ProbModel | None) -> dict | None:

@@ -40,6 +40,8 @@ DEFAULTS: dict = {
         "model_candidates": 80,       # the model ranks the whole market; its top stocks get the full check
         "tech_candidates": 30,        # plus the best of the technical screen
         "min_upside_model": 60,       # the model's picks still need 60+ potential (enough signs agree)
+        "pick_by_rule": True,         # no passing model: a simple rule that passed the same test picks (radar/rules.py)
+        "min_upside_rule": 40,        # the rule's picks are vetoed only when the overall picture is clearly negative
         "max_per_sector": 3,          # at most this many picks from one sector a day (0 = no limit)
         "history_period": "2y",
         "workers": 4,
@@ -66,9 +68,8 @@ DEFAULTS: dict = {
     "options": {"enabled": True, "max_expirations": 2},
     "telegram": {                     # public Telegram channels: shown next to the stock, not part of the score
         "enabled": True,
-        "channels": ["Tisraelnewss", "weralllocos", "Mivzakhon", "TheAmericanDream5", "TradingIL", "hotstocksshells"],
-        "labels": {"Tisraelnewss": "ביזנס 10", "weralllocos": "המשקיע ששוקע", "Mivzakhon": "מבזקהון",
-                   "TheAmericanDream5": "התראות מניות חמות", "TradingIL": "TradingIL", "hotstocksshells": "בורסה 360"},
+        "channels": ["Tisraelnewss", "TheAmericanDream5"],
+        "labels": {"Tisraelnewss": "ביזנס 10", "TheAmericanDream5": "התראות מניות חמות"},
         "lookback_days": 7,
         "max_pages": 12,
     },
@@ -84,9 +85,9 @@ DEFAULTS: dict = {
         "insider_buying": 0.5,
         "analyst_revisions": 1.3,
         "analyst_ratings": 0.6,
-        "price_target": 0.4,
+        "price_target": 0.0,
         "short_squeeze": 0.8,
-        "options_flow": 0.8,
+        "options_flow": 0.0,
         "news": 0.7,
         "catalysts": 0.8,
         "gov_contracts": 0.7,

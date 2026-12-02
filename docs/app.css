@@ -461,3 +461,11 @@ ol.steps li::marker { font-weight: 700; color: var(--accent); }
 .qbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .qbar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 .qbar .b2 { background: var(--good); } .qbar .b3 { background: var(--good); } .qbar .b4 { background: var(--bad); }
+
+/* 8.15: what the day's picks stand on */
+.basis{padding:12px 14px;border-inline-start:4px solid var(--line)}
+.basis.good{border-inline-start-color:var(--good)}
+.basis.warn{border-inline-start-color:var(--warn)}
+.basis b{font-size:.95rem}
+.rules-list li{margin:6px 0}
+.rules-list li.on b{color:var(--good)}

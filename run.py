@@ -174,9 +174,19 @@ def cmd_train(s, args) -> str:
           + (f", S&P 500: {pct((fin.get('all') or {}).get('spy'))}" if (fin.get("all") or {}).get("spy") is not None else ""))
     print("עבר את הבדיקה." if v.get("passed") else "לא עבר את הבדיקה.")
     verdict = "עבר את הבדיקה ומשפיע על הציונים." if v.get("passed") else "לא עבר את הבדיקה ולכן לא משפיע על הציונים."
+    rule = meta.get("rule") or {}
+    for r in rule.get("rules") or []:
+        print(f"  כלל '{r['he']}': תקופה א׳ {pct(r.get('sel_ret'))}, בדיקה סופית {pct(r.get('fin_ret'))}")
+    if rule.get("key"):
+        rule_txt = (f" מתוך {len(rule.get('rules') or [])} כללים פשוטים, הכלל '{rule['he']}' "
+                    f"{'עבר את אותה בדיקה' if rule.get('passed') else 'היה הטוב בתקופה הראשונה אבל לא עבר את הבדיקה הסופית'}"
+                    f" ({pct((rule.get('fin') or {}).get('ret'))} לעסקה)."
+                    + (" עכשיו הוא בוחר את המניות." if rule.get("passed") and not v.get("passed") else ""))
+    else:
+        rule_txt = ""
     return (f"מודל הסיכוי אומן ({KIND_HE[meta['kind']]}, נבחר מתוך {len(v['candidates'])}). בבדיקה הסופית על תקופה "
             f"שלא שימשה לשום החלטה, {v['top_n']} המובילות הניבו {pct((fin.get('model') or {}).get('ret'))} לעסקה, "
-            f"לעומת {pct((fin.get('all') or {}).get('ret'))} לכל המניות. {verdict}")
+            f"לעומת {pct((fin.get('all') or {}).get('ret'))} לכל המניות. {verdict}{rule_txt}")
 
 
 def cmd_test_alert(s, args) -> str:

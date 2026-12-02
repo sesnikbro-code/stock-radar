@@ -26,6 +26,7 @@ from .dataguard import clean_price_glitches
 from .features import (EARN, FEATURES, INDUSTRY, INSIDER, LABELS_HE, IndustryPeers, InsiderArrays, earnings_matrix,
                        market_at, tech_frame)
 from . import review as selfreview
+from . import rules
 from .journal import spearman
 from .model import (GBM, KIND_HE, ProbModel, Transform, auc, build_meta, fit_logistic, fit_ridge, logit, model_spec,
                     sigmoid)
@@ -34,7 +35,8 @@ from .sources import get_sources
 
 log = logging.getLogger("radar.train")
 
-TRAIN_REV = 2   # 2 = exit-plan tournament, within-day rank levels and the self-review's lesson checks
+TRAIN_REV = 3   # 2 = exit-plan tournament, within-day rank levels and the self-review's lesson checks
+                # 3 = simple selection rules (radar/rules.py) checked the same way as the model
 
 # conditions for the "what worked in history" list shown in the app: (feature, Hebrew text, test)
 _RANKED = {  # continuous features: compared within each day (top / bottom 20% of all stocks that day)
@@ -461,9 +463,10 @@ def train_model(settings, demo: bool = False, out_path: Path | None = None) -> d
         by_year.append({"year": int(yr), "top": tp.get("hit"), "base": al.get("hit"), "top_ret": tp.get("ret"),
                         "base_ret": al.get("ret"), "spy": al.get("spy"), "n": int(len(g))})
     # exit plans: the same top picks under each plan; chosen on period A, adopted only if better in the final check too
+    sims_cache: dict = {}   # the replays don't depend on who picks, so the rules' tournament reuses them
+    exit_args = (positions, cost_m, O, H, L, C[cols].to_numpy(dtype=float), atr, spy_o, spy_c, cols, target_pct)
     plan, exit_plans, sim_chosen, row_of, col_of, sub = _exit_tournament(
-        settings, cfg, T, sel_pos, fin_pos, top_n, positions, cost_m, O, H, L, C[cols].to_numpy(dtype=float), atr,
-        spy_o, spy_c, cols, target_pct)
+        settings, cfg, T, sel_pos, fin_pos, top_n, *exit_args, cache=sims_cache)
 
     def plan_stats(rows):
         ii = rows["pos"].map(row_of).to_numpy()
@@ -492,6 +495,13 @@ def train_model(settings, demo: bool = False, out_path: Path | None = None) -> d
     ok = [k2 for k2, v in lesson_tests.items() if v["passed"]]
     log.info("בדיקת לקחים אפשריים על ההיסטוריה: %d מתוך %d היו משפרים את הבחירות (%s)", len(ok), len(lesson_tests),
              ", ".join(ok) or "אף אחד")
+    # simple rules: the same test (period A chooses, period B confirms), for when no fitted model beats the average
+    try:
+        rule_meta = _rule_tournament(settings, cfg, T, sel_pos, fin_pos, top_n, base_stats, band["frac"], exit_args,
+                                     sims_cache)
+    except Exception as e:  # noqa: BLE001 - the rules are an addition: their failure must not lose the model
+        log.warning("בדיקת הכללים הפשוטים נכשלה: %s", e)
+        rule_meta = {"passed": False, "error": str(e)[:200]}
     a = auc(Bp["y"].to_numpy(), Bp["p"].to_numpy())
     pd_dates = lambda ps: (dates[int(min(ps))].date(), dates[int(max(ps))].date())  # noqa: E731
     sel_d, fin_d = pd_dates(sel_pos), pd_dates(fin_pos)
@@ -529,7 +539,7 @@ def train_model(settings, demo: bool = False, out_path: Path | None = None) -> d
         calibration={"a": float(cal[0]), "b": float(cal[1])}, validation=validation,
         what_worked=_what_worked(D, max(100, len(D) // 400)), coverage=coverage,
         labels={k2: LABELS_HE[k2] for k2 in FEATURES}, industry_map=peers.sic,
-        thresholds=thresholds, lesson_tests=lesson_tests, plan=plan, train_rev=TRAIN_REV,
+        thresholds=thresholds, lesson_tests=lesson_tests, plan=plan, train_rev=TRAIN_REV, rule=rule_meta,
     )
     model = ProbModel(meta)
     if out_path:
@@ -538,7 +548,7 @@ def train_model(settings, demo: bool = False, out_path: Path | None = None) -> d
 
 
 def _exit_tournament(settings, cfg, T, sel_pos, fin_pos, top_n, positions, cost_m, O, H, L, Cn, atr, spy_o, spy_c,
-                     cols, target_pct):
+                     cols, target_pct, cache: dict | None = None):
     """Replays the model's top picks of every week under each exit plan. The plan with the best result per month of
     invested money in period A wins, and it replaces the plan in config.yaml only if it also beats it in the final
     check (period B) by at least 0.2% a month, with a positive average trade. Returns the chosen plan, all plans and the chosen replay."""
@@ -565,8 +575,12 @@ def _exit_tournament(settings, cfg, T, sel_pos, fin_pos, top_n, positions, cost_
 
     sims = {}
     for pl in plans:
-        sim = simulate_trades(O, H, L, Cn, atr, sub, int(pl["window"]), float(pl["stop_atr"]), pl.get("target_r"),
-                              pl.get("target_pct"), cost_sub, spy_o, spy_c, pl.get("trail_atr"))
+        sim = cache.get(pl["key"]) if cache is not None else None
+        if sim is None:
+            sim = simulate_trades(O, H, L, Cn, atr, sub, int(pl["window"]), float(pl["stop_atr"]), pl.get("target_r"),
+                                  pl.get("target_pct"), cost_sub, spy_o, spy_c, pl.get("trail_atr"))
+            if cache is not None:
+                cache[pl["key"]] = sim
         sims[pl["key"]] = sim
         pl["sel"], pl["fin"], pl["all_fin"] = stats_for(sim, top_a), stats_for(sim, top_b), stats_for(sim, Tb)
         pl["sel_month"], pl["fin_month"] = per_month(pl["sel"]), per_month(pl["fin"])
@@ -585,6 +599,47 @@ def _exit_tournament(settings, cfg, T, sel_pos, fin_pos, top_n, positions, cost_
     plan = {k: chosen.get(k) for k in ("key", "stop_atr", "target_r", "target_pct", "window", "trail_atr", "he", "sel",
                                        "fin", "all_fin", "sel_month", "fin_month")}
     return plan, plans, sims[chosen["key"]], row_of, col_of, sub
+
+
+def _rule_tournament(settings, cfg, T, sel_pos, fin_pos, top_n, base_stats, band_frac, exit_args, cache) -> dict:
+    """Each rule's 10 top stocks of every week, under the plan every stock is judged by. Chosen on period A; used
+    only if it also beat the average stock in period B with a profit left after double trading costs."""
+    all_a, all_b = base_stats["sel"]["all"] or {}, base_stats["fin"]["all"] or {}
+    rows, scores = [], {}
+    for key, (he, why) in rules.RULES.items():
+        if key == "score_no_lottery" and ("tech_score" not in T or T["tech_score"].isna().all()):
+            continue
+        sc = rules.score_panel(T, key)
+        scores[key] = sc
+        Tk = T.assign(rs=sc).dropna(subset=["rs"])
+        A, B = Tk[Tk["pos"].isin(sel_pos)], Tk[Tk["pos"].isin(fin_pos)]
+        sa, sb = trade_stats(_top(A, "rs", top_n)) or {}, trade_stats(_top(B, "rs", top_n)) or {}
+        es = sa["ret"] - (all_a.get("ret") or 0) if sa.get("ret") is not None else None
+        ef = sb["ret"] - (all_b.get("ret") or 0) if sb.get("ret") is not None else None
+        rows.append({"key": key, "he": he, "why": why, "sel": sa, "fin": sb, "edge_sel": es, "edge_fin": ef})
+        log.info("כלל '%s': תקופה א׳ %+.2f%% לעסקה, בדיקה סופית %+.2f%% (כל המניות %+.2f%% / %+.2f%%)", he,
+                 100 * (sa.get("ret") or 0), 100 * (sb.get("ret") or 0), 100 * (all_a.get("ret") or 0),
+                 100 * (all_b.get("ret") or 0))
+    out = {"passed": False, "all_sel": all_a, "all_fin": all_b, "band_frac": band_frac,
+           "rules": [{k: r[k] for k in ("key", "he", "edge_sel", "edge_fin")} |
+                     {"sel_ret": r["sel"].get("ret"), "fin_ret": r["fin"].get("ret"), "fin_spy": r["fin"].get("spy"),
+                      "fin_win": r["fin"].get("win"), "fin_n": r["fin"].get("n")} for r in rows]}
+    valid = [r for r in rows if r["edge_sel"] is not None]
+    if not valid:
+        return out
+    best = max(valid, key=lambda r: r["edge_sel"])
+    fin = best["fin"]
+    passed = bool(best["edge_sel"] > 0 and (best["edge_fin"] or -1) > 0 and (fin.get("ret") or 0) > 0
+                  and (fin.get("ret_2x_cost", fin.get("ret")) or 0) > 0)
+    out.update({k: best[k] for k in ("key", "he", "why", "sel", "fin", "edge_sel", "edge_fin")}, passed=passed)
+    log.info("הכלל הטוב בתקופה א׳: '%s'. בדיקה סופית: %+.2f%% לעסקה מעל הממוצע – %s", best["he"],
+             100 * (best["edge_fin"] or 0), "עבר את הבדיקה" if passed else "לא עבר את הבדיקה")
+    if passed:   # its own exit plan, by the same tournament the model's picks get
+        Tr = T.assign(p=scores[best["key"]]).dropna(subset=["p"])
+        plan_r, plans_r, *_ = _exit_tournament(settings, cfg, Tr, sel_pos, fin_pos, top_n, *exit_args, cache=cache)
+        out["plan"] = plan_r
+        out["exit_plans"] = [{k: p_.get(k) for k in ("key", "he", "sel_month", "fin_month", "chosen")} for p_ in plans_r]
+    return out
 
 
 def _fit_candidate(kind: str, X: np.ndarray, y: np.ndarray, rx: np.ndarray, lam_k: float) -> dict:

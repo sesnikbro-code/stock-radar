@@ -223,7 +223,8 @@ class TestModelPicks(unittest.TestCase):
             self.assertEqual(j["plan"]["key"], meta["plan"]["key"])
             self.assertTrue(all(x.get("exp_base") is not None for x in j["results"] if x["pick"]))
             json.dumps(_clean(j), allow_nan=False)
-            # the self-review finding the model failing live sends the picks back to the combined score
+            # the self-review finding the model failing live sends the picks to the tested rule (8.15), or back to the
+            # combined score when no rule passed
             jr = Journal(s.data_dir / "journal_demo.sqlite")
             from radar.review import model_id
             jr.conn.execute("INSERT OR REPLACE INTO kv VALUES ('review_state', ?)",
@@ -231,7 +232,7 @@ class TestModelPicks(unittest.TestCase):
             jr.conn.commit()
             jr.close()
             res2 = run_scan(s, demo=True, model_path=path)
-            self.assertEqual(res2["pick_mode"], "score")
+            self.assertEqual(res2["pick_mode"], "rule" if m.rule else "score")
 
 
 if __name__ == "__main__":

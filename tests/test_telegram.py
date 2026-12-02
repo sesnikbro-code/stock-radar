@@ -89,11 +89,10 @@ class TestTelegram(unittest.TestCase):
             j = scan_json(res)
             t = j["telegram"]
             self.assertEqual(t["labels"]["Tisraelnewss"], "ביזנס 10")
-            self.assertEqual(t["labels"]["weralllocos"], "המשקיע ששוקע")
-            self.assertEqual(t["labels"]["Mivzakhon"], "מבזקהון")
-            self.assertEqual(t["channels"], ["Tisraelnewss", "weralllocos", "Mivzakhon", "TheAmericanDream5", "TradingIL", "hotstocksshells"])
-            self.assertEqual(t["labels"]["hotstocksshells"], "בורסה 360")
-            self.assertEqual(t["per"], {"Tisraelnewss": 1, "weralllocos": 0, "Mivzakhon": 0, "TheAmericanDream5": 0, "TradingIL": 0, "hotstocksshells": 1})
+            self.assertEqual(t["labels"]["TheAmericanDream5"], "התראות מניות חמות")
+            # 8.15: the channels that talked mostly about mega-caps, Israeli stocks or the market in general were removed
+            self.assertEqual(t["channels"], ["Tisraelnewss", "TheAmericanDream5"])
+            self.assertEqual(t["per"], {"Tisraelnewss": 1, "TheAmericanDream5": 1})
             self.assertTrue(all(r["ok"] for r in t["reach"].values()))   # quiet, not broken
             self.assertEqual(t["posts"], 2)
             self.assertEqual(t["stats"]["Tisraelnewss"]["n"], 1)
@@ -159,16 +158,19 @@ class TestTelegram(unittest.TestCase):
             s.cfg["general"]["data_dir"] = str(Path(d) / "data")
             s.root = Path(d)
             out = Path(d) / "docs"
+            # a third channel in the middle: the demo makes it quiet (its newest post is 20 days old)
+            s.cfg["telegram"]["channels"] = ["Tisraelnewss", "QuietDemo", "TheAmericanDream5"]
+            s.cfg["telegram"]["labels"] = {**s.cfg["telegram"]["labels"], "QuietDemo": "ערוץ שקט"}
             res = run_scan(s, demo=True)
             export_scan(res, out)
             f = json.loads((out / "demo" / "telegram.json").read_text(encoding="utf-8"))
             self.assertEqual(f["mode"], "scan")
             self.assertEqual(f["history"]["reads"], 1)
-            self.assertEqual(f["per"], {"Tisraelnewss": 1, "weralllocos": 0, "Mivzakhon": 0, "TheAmericanDream5": 0, "TradingIL": 0, "hotstocksshells": 1})
+            self.assertEqual(f["per"], {"Tisraelnewss": 1, "QuietDemo": 0, "TheAmericanDream5": 1})
             n1 = f["history"]["n_mentions"]
             msg = pull(s, out, demo=True)                      # the manual pull
             self.assertIn("המשיכה מהטלגרם הסתיימה", msg)
-            self.assertIn("לא פרסמו השבוע: המשקיע ששוקע", msg)   # quiet channels are named, not called broken
+            self.assertIn("לא פרסמו השבוע: ערוץ שקט", msg)   # quiet channels are named, not called broken
             self.assertNotIn("לא הצלחתי", msg)
             f2 = json.loads((out / "demo" / "telegram.json").read_text(encoding="utf-8"))
             self.assertEqual(f2["mode"], "manual")

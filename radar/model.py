@@ -280,6 +280,13 @@ class ProbModel:
         return self.meta.get("plan")
 
     @property
+    def rule(self) -> dict | None:
+        """The simple selection rule (radar/rules.py) that passed the same 5-year test, or None."""
+        from .rules import RULES
+        r = self.meta.get("rule") or {}
+        return r if r.get("passed") and r.get("key") in RULES else None
+
+    @property
     def band_frac(self) -> float:
         """Share of stocks the model's tested picks came from each day (its top 10 of the stocks in training)."""
         b = (self.meta.get("validation") or {}).get("band") or {}

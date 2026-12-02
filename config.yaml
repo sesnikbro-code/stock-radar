@@ -31,6 +31,8 @@ scan:
   model_candidates: 80     # המודל מדרג את כל השוק, והמובילות שלו עוברות בדיקה מעמיקה
   tech_candidates: 30      # ועוד המובילות של הסינון הטכני
   min_upside_model: 60     # גם בחירה של המודל צריכה פוטנציאל 60 ומעלה (מספיק סימנים מסכימים)
+  pick_by_rule: true       # כשאין מודל שעבר: כלל פשוט שעבר את אותה בדיקה על 5 שנים בוחר (radar/rules.py)
+  min_upside_rule: 40      # בחירה של הכלל נפסלת רק כשהתמונה הכללית שלילית בבירור
   max_per_sector: 3        # לכל היותר 3 בחירות מאותו ענף ביום (0 = בלי הגבלה)
   history_period: 2y
   workers: 4
@@ -59,14 +61,12 @@ news:
 
 telegram:                  # ערוצי טלגרם ציבוריים: אילו מניות הציבור בישראל קורא עליהן. מוצג ליד המניה, לא משפיע על הציון
   enabled: true
-  channels: [Tisraelnewss, weralllocos, Mivzakhon, TheAmericanDream5, TradingIL, hotstocksshells] # השם שאחרי t.me/ (רק ערוצים ציבוריים)
+  # 8.15: נשארו שני הערוצים שמדברים על המניות שהרדאר באמת סורק. הוסרו המשקיע ששוקע, מבזקהון, TradingIL ובורסה 360:
+  # רוב מה שהזכירו היה מניות ענק, מניות ישראליות או סקירות שוק כלליות (3 עד 8 מניות מהסריקה לכל ערוץ, אף אחת לא נבחרה)
+  channels: [Tisraelnewss, TheAmericanDream5] # השם שאחרי t.me/ (רק ערוצים ציבוריים)
   labels:
     Tisraelnewss: ביזנס 10
-    weralllocos: המשקיע ששוקע
-    Mivzakhon: מבזקהון
     TheAmericanDream5: התראות מניות חמות
-    TradingIL: TradingIL
-    hotstocksshells: בורסה 360
   lookback_days: 7
   max_pages: 12
 
@@ -100,9 +100,9 @@ weights:                   # משקל כל אות בציון הסופי. המע�
   insider_buying: 0.5      # 8.11: היה 1.5. בלי יתרון ב־5 שנים ובפועל (נשאר כמידע בכרטיס המניה)
   analyst_revisions: 1.3
   analyst_ratings: 0.6
-  price_target: 0.4
+  price_target: 0.0       # 8.15: היה 0.4. בפועל הטעה (מחיר יעד גבוה = המניות עשו פחות, 474 מניות). נשאר כמידע בכרטיס
   short_squeeze: 0.8
-  options_flow: 0.8
+  options_flow: 0.0       # 8.15: היה 0.8. בפועל הטעה (פעילות אופציות חריגה = המניות עשו פחות). נשאר כמידע בכרטיס
   news: 0.7
   catalysts: 0.8
   gov_contracts: 0.7

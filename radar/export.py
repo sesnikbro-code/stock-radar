@@ -82,7 +82,7 @@ def result_json(r: dict) -> dict:
         "prob": r.get("prob"), "prob_base": r.get("prob_base"), "prob_hist": r.get("prob_hist"),
         "prob_rule": r.get("prob_rule"), "prob_live": r.get("prob_live"), "prob_model": r.get("prob_model"),
         "lesson": r.get("lesson"), "why_not": r.get("why_not"),
-        "model_pct": r.get("model_pct"), "in_band": bool(r.get("in_band")), "exp_base": r.get("exp_base"),
+        "model_pct": r.get("model_pct"), "in_band": bool(r.get("in_band")), "rule_score": r.get("rule_score"), "exp_base": r.get("exp_base"),
         "tg": r.get("tg") or [], "tg_n": r.get("tg_n"),
         # takeover / corporate events (SEC filings) and the inputs of the app's pre-entry checklist
         "exclude": r.get("exclude"), "deal": r.get("deal"), "flags": r.get("flags") or [],
@@ -116,7 +116,7 @@ def scan_json(res: dict) -> dict:
         "results": [result_json(r) for r in res["results"]],
         "paper": res.get("paper") or {"n": 0},
         "learning": learning,
-        "model": res.get("model"),
+        "model": res.get("model"), "method": res.get("method"),
         "health": res.get("health"),
         "review": review_brief(res.get("review")),
         "degraded": res.get("degraded") or [], "pick_mode": res.get("pick_mode"), "band_frac": res.get("band_frac"),

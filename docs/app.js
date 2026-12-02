@@ -82,7 +82,7 @@
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.8c0 1.6-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>',
   };
   const APP_VERSION = 8;  // shown once: what is new in this version
-  const SYSTEM_VERSION = '8.14';  // shown at the top; the scan data carries the version of the code that made it
+  const SYSTEM_VERSION = '8.15';  // shown at the top; the scan data carries the version of the code that made it
   const RADAR_MARK = '<svg class="radar-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" style="fill:var(--accent-soft)"/><circle cx="16" cy="16" r="14" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><circle cx="16" cy="16" r="8.5" fill="none" style="stroke:var(--accent)" stroke-width="1" opacity=".55"/><path d="M16 16L16 2A14 14 0 0 1 28.1 9z" style="fill:var(--accent)" opacity=".35"/><path d="M16 16L28.1 9" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round"/><circle cx="21.5" cy="11.5" r="2" style="fill:var(--good)"/></svg>';
 
   // ------------------------------------------------------------------ state
@@ -363,10 +363,12 @@
   const SPX = N('S&P 500');
   // proven = the model passed its test AND, a month after each recommendation, at least 20 of its picks did clearly
   // better than the stocks it checked and did not pick, and better than the S&P 500 over the same days
+  // 8.15: a simple rule that passed the same 5-year test picks when the model did not pass
+  const ruleOn = (d) => !!(d && d.pick_mode === 'rule' && d.method && d.method.active);
   function trustState(d) {
     const m = (d && d.model) || null;
     const rv = (d && d.review) || {};
-    if (!m || !m.passed || rv.drift === 'bad') return 'unproven';
+    if (!ruleOn(d) && (!m || !m.passed || rv.drift === 'bad')) return 'unproven';
     const beatsSpy = isNum(rv.pick_ret) && isNum(rv.pick_spy) && rv.pick_ret > rv.pick_spy;
     return (rv.graded || 0) >= MIN_CLOSED && rv.verdict === 'good' && beatsSpy ? 'proven' : 'tested';
   }
@@ -383,6 +385,18 @@
     }
     const spy = modelSpy(m);
     return `בבדיקה הסופית, על תקופה שלא שימשה לשום החלטה: המובילות של המודל ${N(pct(m.top_ret, 1, true))} לעסקה בממוצע, כל המניות ${N(pct(m.all_ret, 1, true))}${isNum(spy) ? `, ${SPX} ${N(pct(spy, 1, true))}` : ''}.`;
+  }
+  // what the picks are based on, in one line (HTML)
+  function methodLine(d) {
+    const mt = (d && d.method) || null;
+    if (ruleOn(d)) {
+      return `הבחירות לפי הכלל "${esc(mt.label)}": ${esc(mt.why || '')}. הכלל עבר את הבדיקה על 5 שנים – בבדיקה הסופית, על תקופה שלא שימשה לשום החלטה, 10 המובילות שלו ${N(pct(mt.fin_ret, 1, true))} לעסקה, כל המניות ${N(pct(mt.all_ret, 1, true))}${isNum(mt.fin_spy) ? `, ${SPX} ${N(pct(mt.fin_spy, 1, true))}` : ''}.`;
+    }
+    let t = modelLine(d && d.model);
+    if (mt && mt.tried && mt.tried.length && !mt.passed) {
+      t += ` גם ${N(mt.tried.length)} כללים פשוטים נבדקו על אותן שנים, ואף אחד לא ניצח את המניה הממוצעת גם בתקופה השנייה.`;
+    }
+    return t;
   }
   function paperLine(p) {
     if (!p || !p.n) return 'תיק הנייר עוד ריק. הוא מתחיל לעקוב אחרי הבחירות מהסריקה הבאה.';
@@ -423,7 +437,7 @@
     if (m && !isNum(m.spy_ret) && state.model === undefined) loadModel();
     const rvb = d.review || {};
     const head = st === 'proven' ? 'יש יתרון בבדיקה ההיסטורית וגם בהמלצות בפועל'
-      : st === 'tested' ? 'המודל עבר בדיקה, ההמלצות בפועל עוד נבדקות'
+      : st === 'tested' ? (ruleOn(d) ? 'הכלל שבוחר עבר בדיקה, ההמלצות בפועל עוד נבדקות' : 'המודל עבר בדיקה, ההמלצות בפועל עוד נבדקות')
         : rvb.drift === 'bad' ? 'המודל מצליח בפועל פחות מבבדיקה' : 'המערכת עוד לא הוכיחה יתרון על המדד';
     const bottom = st === 'proven' ? 'גם יתרון מוכח לא מבטיח את העסקה הבאה: כל כניסה עם סטופ וכמות לפי החישוב.'
       : st === 'tested' ? `עדיף לעקוב בתיק הנייר עד ש־${MIN_CLOSED} בחירות לפחות ייבדקו חודש אחרי ההמלצה${rvb.next_check && !rvb.graded ? ` (הבדיקה הראשונה בסביבות ${dm(rvb.next_check)})` : ''}, ורק אז לסמוך על הרשימה.`
@@ -431,7 +445,7 @@
     const issues = dataIssues(d);
     return `<section class="card trust ${st === 'proven' ? 'good' : 'warn'}" aria-label="האם לסמוך על הרשימה">
       <div class="trust-head"><span class="dot"></span><h3>${esc(head)}</h3></div>
-      <ul class="trust-list"><li>${modelLine(m)}</li><li>${paperLine(d.paper)}</li>${d.review ? `<li>${reviewLine(d.review)}</li>` : ''}${issues.map((x) => `<li class="issue">${esc(x)}</li>`).join('')}</ul>
+      <ul class="trust-list"><li>${methodLine(d)}</li><li>${paperLine(d.paper)}</li>${d.review ? `<li>${reviewLine(d.review)}</li>` : ''}${issues.map((x) => `<li class="issue">${esc(x)}</li>`).join('')}</ul>
       <p class="trust-bottom">${esc(bottom)}</p>
       <div class="trust-actions"><button class="btn small" data-act="guide">איך קוראים את המסך</button><button class="btn small ghost" data-tab="perf">הבדיקה המלאה</button><button class="btn small ghost" data-tab="learn">מה למדתי</button></div>
     </section>`;
@@ -622,6 +636,7 @@
         ${hot.map((t) => `<button class="pill warn" data-tab="market"><span class="sw"></span>${esc(t.he)} · פי ${t.ratio.toFixed(1)}</button>`).join('')}
       </div>
       <div class="section-title"><h2>${trusted ? 'המניות שנבחרו' : 'מועמדות לבדיקה'}</h2><span class="muted small">${picks.length} מתוך ${d.counts ? d.counts.deep : res.length} שנבדקו לעומק</span></div>
+      ${ruleOn(d) ? `<p class="muted small" style="margin:-6px 0 0">הכלל "${esc(d.method.label)}" דירג את כל המניות שעברו את מסנני הנזילות. הבחירות הן המובילות שלו${isNum(d.band_frac) ? ` (מתוך ${pct(d.band_frac, 1)} העליונים)` : ''}, אחרי פסילה של סיכון גבוה, עסקאות רכישה ומניות שהתמונה הכללית שלהן שלילית, ועד ${N(3)} מאותו ענף.</p>` : ''}
       ${d.pick_mode === 'model' ? `<p class="muted small" style="margin:-6px 0 0">המודל דירג את כל המניות שעברו את מסנני הנזילות. הבחירות הן המובילות שלו${isNum(d.band_frac) ? ` (מתוך ${pct(d.band_frac, 1)} העליונים)` : ''} שיש להן גם פוטנציאל ${N(60)} ומעלה, אחרי פסילה של סיכון גבוה ועסקאות רכישה, ועד ${N(3)} מאותו ענף.</p>` : ''}
       ${picks.length ? picks.map(([r, i]) => pickCard(r, i, d.date)).join('') : '<div class="card empty">אף מניה לא עברה היום את הסינון. זה תקין – לפעמים הדבר הנכון הוא לחכות.</div>'}
       ${excluded.length ? `<div class="section-title"><h2>סוננו היום</h2><span class="muted small">היו עוברות את הסף, אבל לא מתאימות</span></div>
@@ -1305,12 +1320,26 @@
       <div class="chips">${checkChip(r, scanDate)}${r.deal ? `<span class="chip warn">${esc(r.deal.short)}</span>` : ''}${tgChip(r)}</div>
     </article>`;
   }
+  // on what the day's picks stand: a rule that passed the 5-year test, the tested model, or nothing proven yet
+  function basisNote(d) {
+    if (state.demo || !d) return '';
+    if (ruleOn(d)) {
+      const mt = d.method;
+      return `<div class="card basis good"><b>נבחרו לפי הכלל "${esc(mt.label)}"</b><p class="small" style="margin:4px 0 0">${esc(mt.why || '')}. בבדיקה על 5 שנים, בשנים שלא שימשו לבחירה שלו: ${N(pct(mt.fin_ret, 1, true))} לעסקה, לעומת ${N(pct(mt.all_ret, 1, true))} למניה ממוצעת.</p></div>`;
+    }
+    if (trustState(d) === 'unproven') {
+      const n = d.method && d.method.tried ? d.method.tried.length : 0;
+      return `<div class="card basis warn"><b>שום שיטה עוד לא הוכחה</b><p class="small" style="margin:4px 0 0">לא המודל${n ? ` ולא ${N(n)} כללים פשוטים` : ''} ניצחו את המניה הממוצעת בבדיקה על 5 שנים. זו רשימה למעקב ולתיק הנייר, לא לקנייה בכסף אמיתי.</p></div>`;
+    }
+    return '';
+  }
   function viewTodaySimple(d) {
     const res = d.results || [];
     const picks = res.map((r, i) => [r, i]).filter(([r]) => r.pick);
     return `<div class="stack">
       ${statusBanners()}${whatsNew()}${tgStrip()}${scoreboard(d)}
       <div class="section-title"><h2>המניות של היום</h2><span class="muted small">${dmy(d.date)}</span></div>
+      ${basisNote(d)}
       <p class="muted small" style="margin:-6px 0 0">הרדאר מראה אצל אילו מניות יש היום הכי הרבה סימנים לעלייה – לא האם הן יעלו. כל מניה כאן כבר עברה את הסינון. מסתכלים על ארבעה דברים: פוטנציאל, סיכון, הסיבות והסטופ. בלי סטופ אין תוכנית.</p>
       ${picks.length ? picks.map(([r, i]) => simpleCard(r, i, d.date)).join('') : '<div class="card empty">אף מניה לא עברה היום את הסינון. זה תקין – לפעמים הדבר הנכון הוא לחכות.</div>'}
       <div class="s-actions"><button class="btn small ghost" data-act="view-full">תצוגה מלאה</button><button class="btn small ghost" data-act="guide">איך קוראים</button></div>
@@ -1419,6 +1448,22 @@
   }
 
   // ------------------------------------------------------------------ views: performance
+  // the simple rules checked on 5 years of history (8.15): each one's 10 top stocks of every week, against all stocks
+  function rulesCard(d) {
+    const mt = d && d.method;
+    if (!mt || !mt.tried || !mt.tried.length) return '';
+    const all = isNum(mt.all_ret) ? mt.all_ret : null;
+    const rows = mt.tried.map((x) => {
+      const on = mt.passed && x.key === mt.key;
+      const tone = isNum(x.edge_sel) && isNum(x.edge_fin) && x.edge_sel > 0 && x.edge_fin > 0 ? 'good' : 'bad';
+      return `<li class="${on ? 'on' : ''}"><b>${esc(x.he)}</b>${on ? ' <span class="chip good">בוחר עכשיו</span>' : ''}<br>
+        <span class="small">תקופה ראשונה ${N(pct(x.sel_ret, 1, true))} · תקופה שנייה <span class="${tone === 'good' ? 'up' : 'down'}">${N(pct(x.fin_ret, 1, true))}</span> לעסקה</span></li>`;
+    }).join('');
+    return `<section class="card"><h3>5 כללים פשוטים, נבדקו על 5 שנים</h3>
+      <p class="muted small" style="margin:2px 0 8px">כל שבוע נקנו 10 המובילות של כל כלל, באותה תוכנית יציאה. כלל נבחר רק אם ניצח את המניה הממוצעת בשתי התקופות${all !== null ? ` (בתקופה השנייה מניה ממוצעת: ${N(pct(all, 1, true))} לעסקה)` : ''}.</p>
+      <ul class="list rules-list">${rows}</ul>
+      <p class="small" style="margin:8px 0 0">${mt.passed ? `נבחר: "${esc(mt.label)}".` : 'אף כלל לא עבר את שתי התקופות, ולכן אף אחד לא בוחר מניות.'}</p></section>`;
+  }
   function viewPerf() {
     const d = state.data;
     if (!d) return state.loading ? loader() : '<div class="card empty">אין עדיין נתונים.</div>';
@@ -1457,7 +1502,7 @@
         <p class="muted small" style="margin:8px 0 0">אות שעזר מקבל משקל גבוה יותר בציון, אות שהטעה מקבל משקל נמוך יותר. הבדיקה המלאה, לפי תוכנית המסחר עצמה – בלשונית למידה.</p>
         <button class="btn small ghost" style="margin-top:8px" data-tab="learn">מה למדתי</button></div>`;
     }
-    return `<div class="stack">${qualityMeter()}${state.demo ? banner('info', 'נתוני דמו', 'הביצועים במסך הזה מחושבים על שוק מדומה ואינם אומרים דבר על השוק האמיתי.') : ''}${viewModel()}${paper}${learn}${viewBacktest()}</div>`;
+    return `<div class="stack">${qualityMeter()}${state.demo ? banner('info', 'נתוני דמו', 'הביצועים במסך הזה מחושבים על שוק מדומה ואינם אומרים דבר על השוק האמיתי.') : ''}${rulesCard(d)}${viewModel()}${paper}${learn}${viewBacktest()}</div>`;
   }
 
   // the model tournament: each candidate on period A (used to choose) and period B (the final, untouched check)
@@ -1595,7 +1640,7 @@
   const WHY_NOT = {
     upside: 'ציון הפוטנציאל נמוך מהסף', risk: 'ציון הסיכון גבוה מהסף', edge: 'ברמת הסיכוי שלה עסקאות הפסידו בבדיקה',
     deal: 'בתהליך רכישה או פשיטת רגל', rank: 'לא נכנסה לרשימת המובילות',
-    band: 'לא בין המובילות של המודל היום', sector: 'כבר נבחרו 3 מניות מאותו ענף',
+    band: 'לא בין המובילות בדירוג של היום', sector: 'כבר נבחרו 3 מניות מאותו ענף',
     filters: 'לא עוברת את מסנני הנזילות והמחיר (נבדקת כי שמרת אותה)', fund: 'קרן או תעודת סל, לא חברה',
   };
   const LESSON_ST = {
