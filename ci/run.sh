@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside GitHub Actions (called from .github/workflows/radar.yml).
 # Modes: setup (first install or update: starts the first real scan), scan, ticker, backtest, train, test-alert,
-#        telegram (read the Telegram channels now, without a full scan), saved (the stocks starred in the app).
+#        telegram (read the Telegram channels now, without a full scan), saved (the stocks starred in the app), notes (my opinions).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +15,7 @@ for t in $RAW; do
 done
 SYMBOLS="${SYMBOLS# }"
 echo "$MODE" > .radar_mode
-echo "mode=$MODE symbols=$SYMBOLS"
+if [ "$MODE" = notes ]; then echo "mode=notes ($(printf '%s' "$SYMBOLS" | wc -w) words)"; else echo "mode=$MODE symbols=$SYMBOLS"; fi
 
 fail_status() {
   mkdir -p docs/data
@@ -43,6 +43,15 @@ then
   echo skip > .radar_mode
   echo 0 > .radar_rc
   exit 0
+fi
+
+# the user's opinions on stocks, packed by the app: unpacked into notes.json (no packages, no journal)
+if [ "$MODE" = notes ]; then
+  # shellcheck disable=SC2086
+  python3 ci/notes.py $SYMBOLS
+  rc=$?
+  echo "$rc" > .radar_rc
+  exit "$rc"
 fi
 
 # the stocks starred in the app: just write the list (no packages, no journal), the next scan analyses them

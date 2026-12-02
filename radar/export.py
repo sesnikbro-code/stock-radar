@@ -16,6 +16,7 @@ import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from . import __version__
 from .review import brief as review_brief
 from .signals import SIGNAL_LABELS
 from .sources.countries import COUNTRY_HE, iso3_for
@@ -100,7 +101,7 @@ def scan_json(res: dict) -> dict:
                                for k, v in sorted(learning["signals"].items(), key=lambda x: -x[1]["ic"])]
     return {
         "schema": SCHEMA, "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "date": res["date"], "demo": bool(res.get("demo")),
+        "date": res["date"], "demo": bool(res.get("demo")), "version": __version__,
         "counts": {"universe": res["n_universe"], "screened": res["n_screened"], "deep": res["n_deep"],
                    "picks": len(res["picks"])},
         "market": {"label": ctx.regime.get("label"), "score": ctx.regime.get("score"),
@@ -160,7 +161,8 @@ def export_tickers(res: dict, out_dir: Path) -> list[Path]:
     paths, day = [], res["date"].isoformat()
     for r in res["results"]:
         p = out_dir / f"{r['ticker']}.json"
-        _write(p, {"schema": SCHEMA, "date": day, "demo": bool(res.get("demo")),
+        _write(p, {"schema": SCHEMA, "date": day, "demo": bool(res.get("demo")), "single": True,
+                   "rules": res.get("rules"),
                    "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                    "spark_dates": res.get("spark_dates", []), "spy_closes": res.get("spy_closes", []),
                    "result": result_json(r)})

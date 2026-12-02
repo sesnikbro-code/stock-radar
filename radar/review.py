@@ -604,7 +604,10 @@ def run(journal, panel, fpanel, today: date, settings, model) -> dict:
     edge = _mt(P["rx21"])
     score = {"n": int(len(P)), "pick_ret": _mt(P["ret21"])["mean"], "pick_win": float((P["ret21"] > 0).mean()) if len(P) else None,
              "pick_spy": _mt(P["spy21"])["mean"], "other_n": int(len(N)), "other_ret": _mt(N["ret21"])["mean"],
-             "edge": edge["mean"], "t": edge["t"]}
+             "edge": edge["mean"], "t": edge["t"],
+             # how many beat the S&P 500 over the same month: the success rate shown on the app's quality meter
+             "pick_beat": float((P["ret21"] > P["spy21"]).mean()) if len(P) else None,
+             "other_beat": float((N["ret21"] > N["spy21"]).mean()) if len(N) else None}
     score["verdict"] = ("none" if len(P) < MIN_IDEAS else "good" if (edge["t"] or 0) >= 2
                         else "bad" if (edge["t"] or 0) <= -2 else "unclear")
     review["score"] = score

@@ -427,3 +427,37 @@ ol.steps li::marker { font-weight: 700; color: var(--accent); }
 .snap-line .k { color: var(--muted); font-weight: 600; }
 .snap-why { margin-top: 10px; font-size: 14px; }
 .snap-why summary { cursor: pointer; color: var(--accent); }
+
+/* ---------- refreshing one stock, and my opinion ---------- */
+.refresh-box { display: grid; gap: 6px; }
+.refresh-box .btn { justify-content: center; }
+.notes-card .note { border-top: 1px solid var(--line); padding: 10px 0; }
+.notes-card .note:first-of-type { border-top: 0; padding-top: 4px; }
+.note-top { display: flex; align-items: center; gap: 8px; }
+.note-top .x-btn { margin-inline-start: auto; width: 32px; height: 32px; font-size: 14px; color: var(--muted); }
+.note-text { margin: 6px 0 2px; white-space: pre-wrap; line-height: 1.5; }
+.note-form { display: grid; gap: 8px; margin-top: 8px; }
+.note-form textarea { width: 100%; box-sizing: border-box; min-height: 74px; resize: vertical; font: inherit; font-size: 15px;
+  color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.note-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-form .seg { width: 100%; }
+.note-form .seg button { flex: 1; }
+
+/* ---------- version line and the quality meter ---------- */
+.brand-t { display: flex; flex-direction: column; min-width: 0; }
+.brand-t .ver { font-size: 11px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qmeter h3 { text-align: center; }
+.qgauge { display: flex; justify-content: center; }
+.qgauge svg { width: 100%; max-width: 260px; height: auto; }
+.qgauge .trk { fill: none; stroke: var(--surface-2); stroke-width: 18; stroke-linecap: round; }
+.qgauge .val { fill: none; stroke-width: 18; stroke-linecap: round; stroke: var(--muted); }
+.qgauge.good .val { stroke: var(--good); } .qgauge.warn .val { stroke: var(--warn); } .qgauge.bad .val { stroke: var(--bad); }
+.qgauge .mid { stroke: var(--ink-2); stroke-width: 2; }
+.qgauge .big { font: 700 34px/1 var(--font-data, inherit); fill: var(--ink); text-anchor: middle; }
+.qgauge .lbl { font-size: 12px; fill: var(--muted); text-anchor: middle; }
+.qlegend { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; font-weight: 700; font-size: 14px; }
+.qrows { display: grid; gap: 8px; }
+.qrow { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.qbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.qbar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.qbar .b2 { background: var(--good); } .qbar .b3 { background: var(--good); } .qbar .b4 { background: var(--bad); }

@@ -2,6 +2,7 @@
 upside & risk scores -> picks -> journal / paper trading / learning -> report & alerts."""
 from __future__ import annotations
 
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, time, timedelta, timezone
@@ -167,6 +168,20 @@ def corporate_events(td: TickerData, sigs: dict[str, SignalResult], today: date,
     ev.data["checked"] = td.filings is not None
     sigs["filings"] = ev
     return deal
+
+
+def _model_rank_ref(journal, mid: str | None, today) -> np.ndarray | None:
+    """The last scan's ranking of the whole market by the model (same model, at most 6 days old)."""
+    try:
+        row = journal.conn.execute("SELECT value FROM kv WHERE key='model_rank'").fetchone()
+        ref = json.loads(row[0]) if row else None
+    except Exception:  # noqa: BLE001
+        return None
+    if not ref or ref.get("model_id") != mid or not ref.get("q"):
+        return None
+    if (today - date.fromisoformat(ref["date"])).days > 6:
+        return None
+    return np.asarray(ref["q"], dtype=float)
 
 
 def vol_penalty(atr_pct: float | None, settings) -> float:
@@ -381,6 +396,22 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         cands = list(ranked.index[:top_n])
     cands += [t for t in forced | set(discovery) if t in tech_df.index and t not in cands]
     pre_sorted = np.sort(pre.to_numpy()) if pre is not None and len(pre) else None
+    rank_ref = None
+    if pre_sorted is not None and not tickers:
+        # the day's ranking of the whole market by the model, kept so that a single-stock refresh later in the day
+        # can tell where the stock stands among all of them (1,001 points of the ranking are enough)
+        try:
+            q = np.quantile(pre_sorted, np.linspace(0, 1, 1001))
+            journal.conn.execute("INSERT OR REPLACE INTO kv VALUES ('model_rank', ?)", (json.dumps(
+                {"date": today.isoformat(), "model_id": mid, "q": [round(float(x), 6) for x in q]}),))
+            journal.conn.commit()
+        except Exception as e:  # noqa: BLE001
+            log.debug("model rank not kept: %s", e)
+    elif tickers and use_model:
+        rank_ref = _model_rank_ref(journal, mid, today)
+        if rank_ref is not None:
+            pre_sorted = rank_ref
+            log.info("עדכון של מניה בודדת: הדירוג מול כל השוק לפי הסריקה האחרונה")
     log.info("%d מניות עברו את המסננים, %d נבחרו לבדיקה מעמיקה", len(tech_df), len(cands))
 
     # 3. deep data --------------------------------------------------------------
@@ -462,7 +493,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         # and already weighs volatility among its features), the penalty would only veto its picks a second time,
         # so the stock keeps its score and the warning stays.
         vol_raw = vol_penalty(num(td.tech.get("atr_pct")), settings)
-        vpen = 0.0 if (use_model and pre is not None and not tickers) else vol_raw
+        vpen = 0.0 if (use_model and (pre is not None or rank_ref is not None)) else vol_raw
         upside = max(0.0, upside - vpen)
         risk, risk_reasons = risk_score(td, sigs, filters)
         atr = num(td.tech.get("atr14"))
@@ -529,7 +560,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     if ctx.regime.get("risk_off"):
         max_picks, min_up = max(1, max_picks // 2), min_up + 5
     model_mode = use_model and pre is not None and not tickers
-    if model_mode:
+    if model_mode or (tickers and rank_ref is not None):   # a single-stock refresh follows the same rules
         # the model chooses; the other signals can only veto a stock whose overall picture is clearly negative
         min_up = float(settings.get("scan.min_upside_model") or 60)
     # lessons the self-review adopted (found in live results and confirmed on history): those stocks are skipped
@@ -560,7 +591,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             r["why_not"] = "filters"
         elif r["risk"] > settings.get("scan.max_risk_score"):
             r["why_not"] = "risk"
-        elif model_mode and not r.get("in_band"):
+        elif (model_mode or (tickers and rank_ref is not None)) and not r.get("in_band"):
             r["why_not"] = "band"
         elif r["upside"] < min_up:
             r["why_not"] = "upside"
@@ -642,6 +673,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             "band_frac": model.band_frac if model_mode else None,
             "learning": learning, "paper": paper, "n_universe": len(meta), "n_screened": len(tech_df),
             "n_deep": len(tds), "demo": demo, "single": bool(tickers),
+            "rules": ("model" if (model_mode or (tickers and rank_ref is not None)) else "score"),
             "model": _model_summary(model),
             "spark_dates": [d.strftime("%Y-%m-%d") for d in spark_idx],
             # S&P 500 on the same days: the saved-stocks tab compares a stock with the index since it was saved

@@ -82,6 +82,7 @@
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.8c0 1.6-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>',
   };
   const APP_VERSION = 8;  // shown once: what is new in this version
+  const SYSTEM_VERSION = '8.14';  // shown at the top; the scan data carries the version of the code that made it
   const RADAR_MARK = '<svg class="radar-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" style="fill:var(--accent-soft)"/><circle cx="16" cy="16" r="14" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><circle cx="16" cy="16" r="8.5" fill="none" style="stroke:var(--accent)" stroke-width="1" opacity=".55"/><path d="M16 16L16 2A14 14 0 0 1 28.1 9z" style="fill:var(--accent)" opacity=".35"/><path d="M16 16L28.1 9" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round"/><circle cx="21.5" cy="11.5" r="2" style="fill:var(--good)"/></svg>';
 
   // ------------------------------------------------------------------ state
@@ -89,7 +90,7 @@
     tab: 'today', data: null, demo: false, status: null, index: null, viewing: null, loading: true,
     backtest: undefined, model: undefined, review: undefined, pmAll: false, pmShow: 'all', tickers: undefined,
     view: store.get('view', 'simple'),   // simple = only the picks, the four things that matter and radar vs. the S&P 500 search: '', searchMsg: null, job: store.get('job'),
-    installEvt: null, sheet: null, savedInfo: {}, unsaveAsk: null,
+    installEvt: null, sheet: null, savedInfo: {}, unsaveAsk: null, noteDraft: {}, noteStance: {}, noteAsk: null,
   };
 
   async function getJSON(path) {
@@ -118,6 +119,7 @@
     state.loading = false;
     render();
     reconcileSaved();
+    reconcileNotes();
   }
 
   // ------------------------------------------------------------------ small components
@@ -690,6 +692,55 @@
         <span class="nm">${esc(tgLabel(x.c))} · ${x.d ? dmy(x.d) : ''} · ${whenText(x.d)}</span></span></a>`).join('')}</div>
       <p class="muted small" style="margin:8px 0 0">הערוצים מסכמים בעברית חדשות שכבר פורסמו. אזכור אומר שהמניה כבר בכותרות בישראל – לא שהיא תעלה. הביקורת העצמית בודקת אם מניות שהוזכרו שם הצליחו יותר או פחות.</p></div>`;
   }
+  // ---------------------------------------------------------------- versions and the quality meter
+  function versionLine() {
+    const d = state.data || {};
+    const parts = [`גרסה ${SYSTEM_VERSION}`];
+    if (d.version && d.version !== SYSTEM_VERSION) parts.push(`סריקה ${d.version}`);
+    const m = d.model;
+    if (m && m.trained) parts.push(`מודל ${dm(m.trained)}`);
+    return parts.join(' · ');
+  }
+  // success = the pick did better than the S&P 500 over the month after it was given (21 trading days)
+  function qualityMeter() {
+    if (state.review === undefined) loadReview();
+    const rv = state.review;
+    const sc = rv && rv.score;
+    if (!sc || !sc.n) {
+      return `<div class="card qmeter"><h3>מד ההצלחה</h3><p class="muted small" style="margin:4px 0 0">${rv === undefined || rv === null ? 'טוען…' : 'יופיע אחרי שההמלצות הראשונות יגיעו לחודש.'}</p></div>`;
+    }
+    const beat = isNum(sc.pick_beat) ? sc.pick_beat : null;
+    const main = beat !== null ? beat : sc.pick_win;
+    const ok = Math.round(main * sc.n), bad = sc.n - ok;
+    const tone = main >= 0.55 ? 'good' : main >= 0.45 ? 'warn' : 'bad';
+    const L = 251.33, f = Math.max(0, Math.min(1, main));
+    const fin = rv.final || {};
+    const verdict = { none: 'מוקדם לקבוע', unclear: 'עדיין לא ברור אם זה כישרון או מזל', good: 'יש יתרון מובהק על המניות האחרות', bad: 'הבחירות פחות טובות משאר המניות' }[sc.verdict] || '';
+    const avg = (x) => (isNum(x) ? `<b class="${x >= 0 ? 'up' : 'down'}">${pct(x, 1, true)}</b>` : '–');
+    const bar = (v, cls) => `<span class="qbar"><span class="${cls}" style="width:${Math.round(Math.max(0, Math.min(1, v)) * 100)}%"></span></span>`;
+    return `<div class="card qmeter">
+      <h3>מד ההצלחה של המערכת</h3>
+      <div class="qgauge ${tone}">
+        <svg viewBox="0 0 200 118" role="img" aria-label="${Math.round(main * 100)}% הצלחה">
+          <path d="M20 100 A80 80 0 0 1 180 100" class="trk"/>
+          <path d="M20 100 A80 80 0 0 1 180 100" class="val" style="stroke-dasharray:${(f * L).toFixed(1)} ${L}"/>
+          <line x1="100" y1="12" x2="100" y2="26" class="mid"/>
+          <text x="100" y="86" class="big">${Math.round(main * 100)}%</text>
+          <text x="100" y="108" class="lbl">${beat !== null ? 'הקדימו את S&amp;P 500' : 'ברווח'}</text>
+        </svg>
+      </div>
+      <div class="qlegend"><span class="up">✓ הצליחו: ${N(ok)} (${pct(main, 0)})</span><span class="down">✗ לא הצליחו: ${N(bad)} (${pct(1 - main, 0)})</span></div>
+      <p class="muted small" style="margin:4px 0 10px;text-align:center">${beat !== null ? 'הצלחה = המניה עשתה יותר מ־S&P 500 בחודש שאחרי ההמלצה' : 'הצלחה = המניה הייתה ברווח חודש אחרי ההמלצה'}. הקו באמצע = 50%, כמו הטלת מטבע.</p>
+      <div class="qrows">
+        ${beat !== null && isNum(sc.pick_win) ? `<div class="qrow"><span>ברווח חודש אחרי</span>${bar(sc.pick_win, 'b2')}<b>${pct(sc.pick_win, 0)}</b></div>` : ''}
+        ${fin.n ? `<div class="qrow"><span>הגיעו ליעד (מתוך ${N(fin.n)} שנסגרו)</span>${bar(fin.target / fin.n, 'b3')}<b>${pct(fin.target / fin.n, 0)}</b></div>` : ''}
+        ${fin.n ? `<div class="qrow"><span>נעצרו בסטופ</span>${bar(fin.stop / fin.n, 'b4')}<b>${pct(fin.stop / fin.n, 0)}</b></div>` : ''}
+      </div>
+      <p class="small" style="margin:10px 0 0">תשואה ממוצעת חודש אחרי: הבחירות ${avg(sc.pick_ret)} · S&amp;P 500 ${avg(sc.pick_spy)} · מניות שנבדקו ולא נבחרו ${avg(sc.other_ret)}</p>
+      ${verdict ? `<p class="small" style="margin:6px 0 0"><b>השורה התחתונה:</b> ${esc(verdict)}.</p>` : ''}
+      <p class="muted small" style="margin:6px 0 0">לפי ${N(sc.n)} בחירות שעברו חודש${rv.counts && rv.counts.first ? `, מ־${dmy(rv.counts.first)}` : ''}. מתעדכן בכל סריקה.</p>
+    </div>`;
+  }
   // ---------------------------------------------------------------- saved stocks (the star)
   // Kept on this phone until deleted, whatever the radar shows. The list is also sent to the cloud (mode 'saved'),
   // so the daily scan analyses these stocks every day, picked or not.
@@ -776,7 +827,7 @@
   async function loadSavedInfo(t) {
     state.savedInfo[t] = null;   // loading
     const f = await getJSON(`tickers/${encodeURIComponent(t)}.json`);
-    state.savedInfo[t] = f && f.result ? { date: f.date, r: f.result, spark_dates: f.spark_dates, demo: f.demo, spy_closes: f.spy_closes } : false;
+    state.savedInfo[t] = f && f.result ? { date: f.date, r: f.result, spark_dates: f.spark_dates, demo: f.demo, spy_closes: f.spy_closes, generated: f.generated } : false;
     if (!state.sheet) render();
   }
   function viewSaved() {
@@ -788,7 +839,7 @@
         <h3>עוד לא שמרת מניות</h3>
         <p>לחיצה על הכוכב ${ICON.star.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} ליד מניה – בכרטיס במסך "היום" או בראש המסך של המניה – שומרת אותה כאן. היא נשארת עד שתמחק אותה, גם כשהרדאר לא בוחר או לא מציג אותה.</p></div></div>`;
     }
-    return `<div class="stack">${head}${savedSection()}</div>`;
+    return `<div class="stack">${head}${notesSummary()}${savedSection()}</div>`;
   }
   // a saved stock as it was at the star, and as the radar sees it now (one line per number, no tables)
   function savedNow(t) {
@@ -798,7 +849,7 @@
     if (i >= 0) return { r: res[i], i, date: d.date, spy: lastNum(d.spy_closes), dates: d.spark_dates };
     if (state.savedInfo[t] === undefined) loadSavedInfo(t);
     const info = state.savedInfo[t];
-    if (info) return { r: info.r, i: -1, date: info.date, spy: lastNum(info.spy_closes) || lastNum(d.spy_closes), dates: info.spark_dates, info: true };
+    if (info) return { r: info.r, i: -1, date: info.date, generated: info.generated, spy: lastNum(info.spy_closes) || lastNum(d.spy_closes), dates: info.spark_dates, info: true };
     return null;
   }
   const arrow = (a, b, fmt, better) => {
@@ -875,6 +926,7 @@
         <button class="icon-btn small x-btn" data-act="unsave-ask" data-t="${esc(s.t)}" aria-label="מחק את ${esc(s.t)} מהשמורות">✕</button></div>
       <div class="chips" style="margin:6px 0 4px">${nowLine}</div>
       <div class="snap-lines">${lines.map(([k, v]) => `<div class="snap-line"><span class="k">${esc(k)}:</span> ${v}</div>`).join('')}</div>
+      ${(() => { const n = notesFor(s.t)[0]; return n ? `<p class="small" style="margin:8px 0 0"><b>הדעה שלך (${dm(n.ts)}):</b> ${n.stance ? esc(STANCE[n.stance][0]) + '. ' : ''}${esc((n.text || '').slice(0, 140))}</p>` : ''; })()}
       ${sn && (sn.pros || []).length ? `<details class="snap-why"><summary>למה הרדאר אהב אותה כששמרת</summary><ul class="list pros">${sn.pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         ${(sn.cons || []).length ? `<ul class="list cons">${sn.cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</details>` : ''}
       <div class="s-actions" style="justify-content:flex-start;margin-top:8px">
@@ -889,6 +941,217 @@
     return `<p class="muted small" style="margin:-6px 0 0">בכל מניה: איך הרדאר ראה אותה ברגע ששמרת, ואיך הוא רואה אותה עכשיו. ${sync}</p>
       ${v.list.map(savedCard).join('')}`;
   }
+  // ---------------------------------------------------------------- one stock refreshed on demand
+  // The cloud analyses only this stock (mode 'ticker') and writes tickers/SYM.json. When that is newer than the
+  // day's scan, the stock's screen shows it, with the morning's scan one tap away.
+  async function loadFresh(sym) {
+    const f = await getJSON(`${state.demo ? 'demo/' : ''}tickers/${encodeURIComponent(sym)}.json`);
+    return f && f.result ? f : null;
+  }
+  const isNewer = (f) => !!f && (!state.data || !state.data.generated || (!!f.generated && f.generated > state.data.generated));
+  const tickerCtx = (f) => ({ spark_dates: f.spark_dates, date: f.date, demo: f.demo, single: true, rules: f.rules,
+    generated: f.generated, spy_closes: f.spy_closes || (state.data && state.data.spy_closes) });
+  const scanCtx = () => ({ spark_dates: state.data.spark_dates, date: state.data.date, demo: state.demo, spy_closes: state.data.spy_closes, generated: state.data.generated });
+  async function upgradeToFresh(r) {
+    const f = await loadFresh(r.ticker);
+    const sh = state.sheet;
+    if (!isNewer(f) || !sh || sh.kind !== 'detail' || sh.r.ticker !== r.ticker || sh.ctx.single) return;
+    sh.morning = { r: sh.r, ctx: sh.ctx };
+    sh.r = f.result; sh.ctx = tickerCtx(f);
+    renderSheet(true);
+  }
+  function freshBanner() {
+    const sh = state.sheet, r = sh.r, ctx = sh.ctx;
+    if (!ctx.single) {
+      return sh.fresh ? banner('info', 'מוצגת הסריקה של הבוקר', '', ' <button class="linkish" data-act="show-fresh">חזרה לעדכון האחרון</button>') : '';
+    }
+    const when = ctx.generated ? `${hm(ctx.generated)} (${ago(ctx.generated)})` : dmy(ctx.date);
+    const k = String(r.why_not || '').split(':')[0];
+    const verdict = r.pick ? 'לפי הכללים של הסריקה היא הייתה נבחרת'
+      : `לפי הכללים של הסריקה היא לא הייתה נבחרת${WHY_NOT[k] ? `: ${WHY_NOT[k]}` : ''}`;
+    const how = ctx.rules === 'model' ? ' הדירוג מול כל השוק לפי הסריקה האחרונה.' : '';
+    return banner('info', `עדכון של המניה הזו בלבד – ${when}`, `${verdict}.${how} לא כולל את המגבלה של 3 מניות לענף ו־10 בחירות ביום.`,
+      sh.morning ? ' <button class="linkish" data-act="show-morning">הצג את הסריקה של הבוקר</button>' : '');
+  }
+  function refreshBlock(r, ctx) {
+    if (ctx.demo || PREVIEW) return '';
+    const ic = ICON.refresh.replace('<svg', '<svg width="18" height="18"');
+    const job = state.job;
+    if (job && job.mode === 'ticker' && String(job.symbols || '').split(/\s+/)[0] === r.ticker) {
+      return banner('info', `מעדכן את ${r.ticker} עכשיו…`, `התחיל ${ago(new Date(job.since).toISOString())}. בדרך כלל 3 עד 5 דקות, ואם סריקה רצה באותו זמן – אחריה. המסך יתעדכן לבד.`);
+    }
+    if (!cloudReady()) return `<button class="btn ghost" data-act="settings">${ic} עדכון המניה עכשיו – דורש חיבור לענן</button>`;
+    if (job) return '<p class="muted small" style="margin:0">כבר רצה פעולה בענן. אפשר לעדכן את המניה כשהיא תסתיים.</p>';
+    return `<div class="refresh-box"><button class="btn" data-run="ticker" data-sym="${esc(r.ticker)}">${ic} עדכן את ${esc(r.ticker)} עכשיו</button>
+      <p class="muted small" style="margin:0">בודק מחדש רק את המניה הזו, עם כל מה שהסריקה בודקת: מחיר ומגמה, חדשות, דיווחים ל־SEC, אנליסטים, אופציות, טלגרם ומודל הסיכוי. 3 עד 5 דקות.</p></div>`;
+  }
+
+  // ---------------------------------------------------------------- my opinion on a stock
+  // Kept on this phone and backed up to the cloud (notes.json, mode 'notes'). Each opinion keeps a snapshot of how
+  // the radar saw the stock at that moment, so its screen can show: your view, the radar's view then and now, and
+  // what the price did since. The opinion never changes the radar's score: that is how we can tell who was right.
+  const notesGet = () => { const v = store.get('notes'); return v && Array.isArray(v.list) ? v : { list: [], updated: 0, dirty: false }; };
+  const notesFor = (t) => notesGet().list.filter((n) => n.t === t).sort((a, b) => (a.ts < b.ts ? 1 : -1));
+  const STANCE = { up: ['אני חיובי', 'up'], flat: ['ניטרלי', ''], down: ['אני שלילי', 'down'] };
+  function noteSnap(r, ctx) {
+    return { date: ctx.date || null, price: isNum(r.price) ? r.price : null, upside: isNum(r.upside) ? Math.round(r.upside) : null,
+      risk: isNum(r.risk) ? Math.round(r.risk) : null, pick: !!r.pick, why_not: r.why_not || null, tg_n: isNum(r.tg_n) ? r.tg_n : null,
+      spy: lastNum(ctx.spy_closes), gen: ctx.generated || null };
+  }
+  function addNote(t) {
+    const sh = state.sheet;
+    const text = String((state.noteDraft[t] || '')).trim();
+    const stance = state.noteStance[t] || null;
+    if (!text && !stance) { toast('כתוב משהו או בחר חיובי / ניטרלי / שלילי'); return; }
+    const v = notesGet();
+    v.list.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, t, ts: new Date().toISOString(),
+      stance, text: text.slice(0, 1000), snap: sh && sh.r && sh.r.ticker === t ? noteSnap(sh.r, sh.ctx) : null });
+    v.updated = Date.now(); v.dirty = true;
+    store.set('notes', v);
+    state.noteDraft[t] = ''; state.noteStance[t] = null;
+    if (!isSaved(t)) { toggleSave(t); toast('הדעה נשמרה. המניה נוספה גם לשמורות, כדי שהסריקה תבדוק אותה כל יום'); }
+    else toast('הדעה נשמרה');
+    scheduleNotesSync();
+    if (state.sheet) renderSheet(true);
+  }
+  function delNote(id) {
+    const v = notesGet();
+    v.list = v.list.filter((n) => n.id !== id);
+    v.updated = Date.now(); v.dirty = true;
+    store.set('notes', v);
+    state.noteAsk = null;
+    scheduleNotesSync();
+    if (state.sheet) renderSheet(true);
+  }
+  // what happened since an opinion, from the stock's current numbers
+  function noteSince(n, r, ctx) {
+    const sn = n.snap || {};
+    const out = { ret: null, spy: null, right: null };
+    // only data newer than what the opinion was written on (a refresh later that day counts)
+    const then = sn.gen || sn.date, now = ctx.generated || ctx.date;
+    if (r && isNum(r.price) && isNum(sn.price) && sn.price > 0 && (!then || !now || now > then)) {
+      out.ret = r.price / sn.price - 1;
+      const sp = lastNum(ctx.spy_closes);
+      if (isNum(sp) && isNum(sn.spy) && sn.spy > 0) out.spy = sp / sn.spy - 1;
+      if (Math.abs(out.ret) >= 0.005) {   // a move under half a percent says nothing yet
+        if (n.stance === 'up') out.right = out.ret > 0;
+        else if (n.stance === 'down') out.right = out.ret < 0;
+      }
+    }
+    return out;
+  }
+  const radarSays = (up) => (!isNum(up) ? null : up >= 60 ? 'חיובי' : up >= 50 ? 'ניטרלי' : 'שלילי');
+  function notesCard(r, ctx) {
+    const t = r.ticker;
+    const list = notesFor(t);
+    const draft = state.noteDraft[t] || '';
+    const st = state.noteStance[t] || null;
+    const items = list.map((n) => {
+      if (state.noteAsk === n.id) {
+        return `<div class="note"><b>למחוק את הדעה מ־${dm(n.ts)}?</b> <button class="btn small" data-act="note-del" data-id="${esc(n.id)}">מחק</button> <button class="btn small ghost" data-act="note-del-no">ביטול</button></div>`;
+      }
+      const sn = n.snap || {};
+      const since = noteSince(n, r, ctx);
+      const [sl, sc] = n.stance ? STANCE[n.stance] : ['הערה', ''];
+      const radarThen = radarSays(sn.upside), radarNow = radarSays(r.upside);
+      const lines = [];
+      if (since.ret !== null) {
+        lines.push(`מאז: המניה <b class="${since.ret >= 0 ? 'up' : 'down'}">${pct(since.ret, 1, true)}</b>${since.spy !== null ? `, S&P 500 ${pct(since.spy, 1, true)}` : ''}${since.right === null ? '' : since.right ? ' – <b class="up">בינתיים צדקת</b>' : ' – <b class="down">בינתיים לא</b>'}`);
+      } else if (isNum(sn.price)) lines.push(`נכתב כשהמחיר היה ${price(sn.price)}. ההשוואה תופיע מהסריקה הבאה.`);
+      if (radarThen) {
+        const agree = n.stance === 'up' ? radarThen === 'חיובי' : n.stance === 'down' ? radarThen === 'שלילי' : null;
+        lines.push(`הרדאר אז: ${radarThen} (פוטנציאל ${sn.upside}${sn.pick ? ', בחירה' : ''})${radarNow ? ` · עכשיו: ${radarNow} (${Math.round(r.upside)})` : ''}${agree === null ? '' : agree ? ' – הסכמתם' : ' – לא הסכמתם'}`);
+      }
+      return `<div class="note"><div class="note-top"><span class="chip ${sc === 'up' ? 'good' : sc === 'down' ? 'bad' : ''}">${esc(sl)}</span>
+          <span class="muted small">${dmy(n.ts)} ${hm(n.ts).slice(6)}</span>
+          <button class="icon-btn small x-btn" data-act="note-ask" data-id="${esc(n.id)}" aria-label="מחק את הדעה">✕</button></div>
+        ${n.text ? `<p class="note-text">${esc(n.text)}</p>` : ''}
+        ${lines.map((x) => `<p class="muted small" style="margin:2px 0 0">${x}</p>`).join('')}</div>`;
+    }).join('');
+    return `<div class="card notes-card"><h3>הדעה שלך</h3>
+      ${items || '<p class="muted small" style="margin:2px 0 8px">עוד לא כתבת דעה על המניה הזו.</p>'}
+      <div class="note-form">
+        <textarea data-note="${esc(t)}" rows="3" maxlength="1000" placeholder="מה דעתך על ${esc(t)}? למשל: מחכה לדוח, נכנס אם תרד ל־30$">${esc(draft)}</textarea>
+        <div class="seg" role="group" aria-label="הכיוון שלך">${Object.entries(STANCE).map(([k, [l]]) => `<button data-act="note-stance" data-st="${k}" data-t="${esc(t)}" aria-pressed="${st === k}">${l}</button>`).join('')}</div>
+        <button class="btn" data-act="note-save" data-t="${esc(t)}">שמור את הדעה</button>
+        <p class="muted small" style="margin:0">הדעה שלך לא משנה את הציון של הרדאר – כך אפשר לבדוק בהמשך מי צדק: אתה, הרדאר, או שניכם יחד. נשמרת בטלפון ובגיבוי בענן, במאגר הציבורי שלך, אז לא לכתוב פרטים אישיים.</p>
+      </div></div>`;
+  }
+  // the record of all opinions: how often they were right so far, against the radar on the same stocks
+  function notesSummary() {
+    const all = notesGet().list.filter((n) => n.stance === 'up' || n.stance === 'down');
+    if (!all.length) return '';
+    let n = 0, mine = 0, radar = 0, agreeN = 0, agreeRight = 0;
+    for (const x of all) {
+      const now = savedNow(x.t);
+      if (!now) continue;
+      const since = noteSince(x, now.r, { date: now.date, generated: now.info ? now.generated : state.data && state.data.generated, spy_closes: now.info ? (state.savedInfo[x.t] || {}).spy_closes : state.data && state.data.spy_closes });
+      if (since.right === null) continue;
+      n += 1; if (since.right) mine += 1;
+      const rs = radarSays((x.snap || {}).upside);
+      const radarRight = rs === 'חיובי' ? since.ret > 0 : rs === 'שלילי' ? since.ret < 0 : null;
+      if (radarRight) radar += 1;
+      if ((x.stance === 'up' && rs === 'חיובי') || (x.stance === 'down' && rs === 'שלילי')) { agreeN += 1; if (since.right) agreeRight += 1; }
+    }
+    return `<div class="card"><h3>הדעות שלי</h3>
+      <p class="small" style="margin:2px 0 0">${N(all.length)} דעות עם כיוון (חיובי או שלילי).${n ? ` עד עכשיו צדקת ב־<b>${N(mine)} מתוך ${N(n)}</b> (${pct(mine / n, 0)}). הרדאר צדק באותן מניות ב־${N(radar)} מתוך ${N(n)}.${agreeN ? ` כשהסכמתם: ${N(agreeRight)} מתוך ${N(agreeN)} צדקו.` : ''}` : ' התוצאות יופיעו מהסריקה הבאה.'}</p>
+      <p class="muted small" style="margin:6px 0 0">"צדקת" = המחיר זז בכיוון שכתבת מאז שכתבת. מוקדם לשפוט לפני כמה שבועות.</p></div>`;
+  }
+  // cloud backup: the list is packed into the 'symbols' field of a cloud run (compressed, in capital letters and
+  // digits, the only characters that field lets through) and unpacked there by ci/notes.py into notes.json
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  function b32(bytes) {
+    let out = '', bits = 0, val = 0;
+    for (const b of bytes) {
+      val = ((val << 8) | b) & 0xffff; bits += 8;
+      while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+    return out;
+  }
+  async function packNotes(list) {
+    const rows = list.map((n) => [n.id, n.t, n.ts, n.stance || '', n.text || '', n.snap || null]);
+    let bytes = new TextEncoder().encode(JSON.stringify({ v: 1, n: rows })), head = 'NOTESR1';
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        bytes = new Uint8Array(await new Response(cs).arrayBuffer()); head = 'NOTESZ1';
+      } catch (e) { /* sent uncompressed */ }
+    }
+    const s32 = b32(bytes), toks = [head];
+    for (let i = 0; i < s32.length; i += 9) toks.push(`N${s32.slice(i, i + 9)}`);
+    return toks.join(' ');
+  }
+  let notesT = null;
+  function scheduleNotesSync() { clearTimeout(notesT); notesT = setTimeout(syncNotes, 45000); }
+  async function syncNotes() {
+    const v = notesGet();
+    if (!v.dirty || !cloudReady() || PREVIEW || state.demo) return;
+    if (state.job) { notesT = setTimeout(syncNotes, 60000); return; }
+    let list = v.list.slice().sort((a, b) => (a.ts < b.ts ? -1 : 1));
+    let payload = await packNotes(list);
+    while (payload.length > 60000 && list.length > 1) { list = list.slice(Math.ceil(list.length / 10)); payload = await packNotes(list); }
+    const repo = ghRepo();
+    try {
+      await gh(`/repos/${repo.owner}/${repo.repo}/actions/workflows/radar.yml/dispatches`, {
+        method: 'POST', body: JSON.stringify({ ref: store.get('branch', 'main'), inputs: { mode: 'notes', symbols: payload } }),
+      });
+      v.syncAt = Date.now(); v.partial = list.length < v.list.length; store.set('notes', v);
+    } catch (e) { /* tried again on the next load */ }
+  }
+  async function reconcileNotes() {
+    if (PREVIEW || state.demo) return;
+    const cloud = await getJSON('notes.json');
+    const v = notesGet();
+    const theirs = cloud && Array.isArray(cloud.notes) ? cloud.notes : null;
+    const ids = (a) => a.map((n) => n.id).sort().join(',');
+    if (theirs && ids(theirs) === ids(v.list)) { if (v.dirty && !v.partial) v.dirty = false; }
+    else if (theirs && !v.dirty) v.list = theirs;
+    else if (!theirs && v.list.length) v.dirty = true;
+    store.set('notes', v);
+    if (v.dirty && (!v.syncAt || Date.now() - v.syncAt > 15 * 60e3)) syncNotes();
+  }
+  const noteChip = (t) => (notesFor(t).length ? '<span class="chip">📝 יש לך דעה</span>' : '');
   // ---------------------------------------------------------------- Telegram: connection strip, screen, manual pull
   async function loadTg() {
     state.tg = null;   // loading
@@ -1032,6 +1295,7 @@
     const pros = (r.pros || []).slice(0, 3);
     return `<article class="card scard" role="button" tabindex="0" data-open="${i}" aria-label="${esc(r.ticker)} ${esc(r.name)}">
       <div class="s-head"><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span>${saveBtn(r)}</div>
+      ${noteChip(r.ticker) ? `<div class="chips" style="margin:-2px 0 6px">${noteChip(r.ticker)}</div>` : ''}
       <div class="s-nums">
         <div class="s-num"><span class="eyebrow">פוטנציאל</span><b class="num">${Math.round(r.upside)}</b><span class="muted small">מתוך 100</span></div>
         <div class="s-num ${rc}"><span class="eyebrow">סיכון</span><b>${rl}</b><span class="muted small">${Math.round(r.risk)} מתוך 100</span></div>
@@ -1066,11 +1330,13 @@
         <div class="brand"><h1 class="tk" style="font:600 19px/1 var(--font-data)">${esc(r.ticker)}</h1></div>${saveBtn(r, true)}</div></div>
       <div class="sheet-in">
         ${ctx.demo ? banner('info', 'מניה בדויה (דמו)', 'כל הנתונים כאן לדוגמה בלבד.') : ''}
+        ${freshBanner()}
         ${r.deal ? banner(r.exclude ? 'bad' : 'warn', r.exclude ? `${r.deal.short}: לא נבחרת` : r.deal.short, dealBody(r.deal)) : ''}
         ${r.lesson ? banner('warn', 'לא נבחרה בגלל לקח שלמדתי', `${r.lesson.text}: בבדיקה העצמית מצאתי שמניות כאלה מפסידות אצלי.`) : ''}
         <div class="d-head"><div class="grow"><div class="nm">${esc(r.name)}</div>
           <div class="muted small">${esc([r.sector, r.industry].filter(Boolean).join(' · '))}</div>
           <div class="price-line"><span class="px">${price(r.price)}</span></div></div></div>
+        ${refreshBlock(r, ctx)}
         <div class="card"><h3>ארבעת הדברים</h3>
           <div class="s-item"><div class="s-k"><span>פוטנציאל</span><b class="num">${Math.round(r.upside)}</b></div>
             <p>כמה סימנים מצביעים לעלייה ומסכימים ביניהם. 50 = ניטרלי. זה לא אחוז סיכוי.</p></div>
@@ -1083,6 +1349,7 @@
             <p>המחיר שבו מודים שהרעיון לא עבד ויוצאים${isNum(pl.stop_pct) ? ` (${pct(-pl.stop_pct, 0)} מתחת למחיר)` : ''}. אם אפשר, שמים אותו כפקודה אצל הברוקר מיד אחרי הקנייה. אם לא – בודקים פעם ביום אחרי הסגירה.</p></div>
         </div>
         ${warn.length ? `<div class="card"><h3>שים לב</h3><ul class="list cons">${warn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${notesCard(r, ctx)}
         ${tgCard(r)}
         ${checklistCard(r, ctx)}
         <div class="card"><h3>התוכנית</h3><p class="small" style="margin:2px 0 10px">${esc(planText(pl))}</p>
@@ -1101,7 +1368,7 @@
     const p = d.paper || {};
     const closed = (p.closed_positions || []).slice(0, 6);
     const why = { stop: 'בסטופ', gap: 'בפער מתחת לסטופ', target: 'ביעד', time: 'בסוף הזמן' };
-    return `<div class="stack">
+    return `<div class="stack">${qualityMeter()}
       ${scoreboard(d)}
       <div class="card"><h3>מה המערכת למדה</h3>
         ${concl.length ? `<ul class="concl">${concl.map((x) => `<li class="${esc(x.tone)}">${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">${rv === undefined ? 'טוען…' : 'עוד אין מסקנות.'}</p>`}
@@ -1190,7 +1457,7 @@
         <p class="muted small" style="margin:8px 0 0">אות שעזר מקבל משקל גבוה יותר בציון, אות שהטעה מקבל משקל נמוך יותר. הבדיקה המלאה, לפי תוכנית המסחר עצמה – בלשונית למידה.</p>
         <button class="btn small ghost" style="margin-top:8px" data-tab="learn">מה למדתי</button></div>`;
     }
-    return `<div class="stack">${state.demo ? banner('info', 'נתוני דמו', 'הביצועים במסך הזה מחושבים על שוק מדומה ואינם אומרים דבר על השוק האמיתי.') : ''}${viewModel()}${paper}${learn}${viewBacktest()}</div>`;
+    return `<div class="stack">${qualityMeter()}${state.demo ? banner('info', 'נתוני דמו', 'הביצועים במסך הזה מחושבים על שוק מדומה ואינם אומרים דבר על השוק האמיתי.') : ''}${viewModel()}${paper}${learn}${viewBacktest()}</div>`;
   }
 
   // the model tournament: each candidate on period A (used to choose) and period B (the final, untouched check)
@@ -1343,7 +1610,7 @@
   async function loadReview() {
     const rv = await getJSON(state.demo ? 'demo/review.json' : 'review.json');
     state.review = rv || null;
-    if (state.tab === 'learn' || state.tab === 'results') render();
+    if (state.tab === 'learn' || state.tab === 'results' || state.tab === 'perf') render();
   }
   function reviewHow() {
     return `<div class="card"><h3>איך המערכת בודקת את עצמה</h3><ul class="list">
@@ -1477,9 +1744,9 @@
     if (!sym) return;
     const res = (state.data && state.data.results) || [];
     const i = res.findIndex((r) => r.ticker === sym);
-    if (i >= 0) { openDetail(res[i], { spark_dates: state.data.spark_dates, date: state.data.date, demo: state.demo, spy_closes: state.data.spy_closes }); return; }
-    const f = await getJSON(`${state.demo ? 'demo/' : ''}tickers/${encodeURIComponent(sym)}.json`);
-    if (f && f.result) { openDetail(f.result, { spark_dates: f.spark_dates, date: f.date, demo: f.demo, spy_closes: f.spy_closes || (state.data && state.data.spy_closes) }); return; }
+    if (i >= 0) { openDetail(res[i], scanCtx()); upgradeToFresh(res[i]); return; }
+    const f = await loadFresh(sym);
+    if (f) { openDetail(f.result, tickerCtx(f)); return; }
     state.searchMsg = { kind: 'missing', sym };
     render();
   }
@@ -1564,16 +1831,18 @@
         <button class="icon-btn" data-act="close" aria-label="חזרה">${ICON.back}</button>
         <div class="brand"><h1 class="tk" style="font:600 19px/1 var(--font-data)">${esc(r.ticker)}</h1></div>
         ${saveBtn(r, true)}
-        ${cloudReady() && !ctx.demo ? `<button class="btn small ghost" data-run="ticker" data-sym="${esc(r.ticker)}">${ICON.refresh.replace('<svg', '<svg width="16" height="16"')} נתח מחדש</button>` : ''}
       </div></div>
       <div class="sheet-in">
         ${ctx.demo ? banner('info', 'מניה בדויה (דמו)', 'כל הנתונים כאן לדוגמה בלבד.') : ''}
+        ${freshBanner()}
         ${r.deal ? banner(r.exclude ? 'bad' : 'warn', r.exclude ? `${r.deal.short}: לא נבחרת` : r.deal.short, dealBody(r.deal)) : r.exclude ? banner('bad', `${r.exclude}: לא נבחרת`, '') : ''}
         ${r.lesson ? banner('warn', 'לא נבחרה בגלל לקח שלמדתי', `${r.lesson.text}: בבדיקה העצמית מצאתי שמניות כאלה מפסידות אצלי, ולכן היא לא נבחרת. הפרטים בלשונית למידה.`) : ''}
-        ${!r.pick && !r.lesson && WHY_NOT[r.why_not] ? `<p class="muted small" style="margin:0">לא נבחרה היום: ${esc(WHY_NOT[r.why_not])}.</p>` : ''}
+        ${!ctx.single && !r.pick && !r.lesson && WHY_NOT[r.why_not] ? `<p class="muted small" style="margin:0">לא נבחרה היום: ${esc(WHY_NOT[r.why_not])}.</p>` : ''}
         <div class="d-head"><div class="grow"><div class="nm">${esc(r.name)}</div>
           <div class="muted small">${esc([r.sector, r.industry, r.country].filter(Boolean).join(' · '))}</div>
           <div class="price-line"><span class="px">${price(r.price)}</span><span class="chg ${chg >= 0 ? 'up' : 'down'}">${pct(chg, 1, true)}</span></div></div></div>
+        ${refreshBlock(r, ctx)}
+        ${notesCard(r, ctx)}
         <div class="card"><div class="rings">${ring(r.upside, 'var(--accent)', 'פוטנציאל עלייה', true)}${ring(r.risk, riskColor(r.risk), `סיכון ${rl}`, true)}
           <div class="small muted" style="align-self:center;flex:1;min-width:0">פוטנציאל: כמה אותות מצביעים לעלייה (50 = ניטרלי, לא אחוז סיכוי). סיכון: תנודתיות, אירועים קרובים ומצב השוק.</div></div></div>
         ${checklistCard(r, ctx)}
@@ -1803,7 +2072,7 @@
       }
     } catch (e) { /* try again later */ }
     if (state.tab === 'today' && !state.sheet) render();
-    else if (state.sheet && state.sheet.kind === 'telegram') renderSheet(true);
+    else if (state.sheet && (state.sheet.kind === 'telegram' || state.sheet.kind === 'detail') && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) renderSheet(true);
     pollT = setTimeout(pollJob, 15000);
   }
   async function finishJob(ok, reason, conclusion) {
@@ -1816,10 +2085,15 @@
     if (!ok) { toast(reason || (state.status && state.status.message) || 'ההרצה בענן נכשלה'); return; }
     if (job.mode === 'ticker') {
       const sym = (job.symbols || '').split(/\s+/)[0];
-      toast(`הניתוח של ${sym} מוכן`);
-      state.tab = 'search';
-      render();
-      findTicker(sym);
+      const f = await loadFresh(sym);
+      const ran = f && f.generated && new Date(f.generated).getTime() >= job.since - 120e3;
+      if (!ran) { toast(`העדכון של ${sym} לא רץ: ריצה אחרת בענן תפסה את מקומו בתור. אפשר ללחוץ שוב.`); return; }
+      toast(`העדכון של ${sym} מוכן`);
+      const res = (state.data && state.data.results) || [];
+      const morning = res.find((x) => x.ticker === sym);
+      openDetail(f.result, tickerCtx(f), !!state.sheet);
+      if (morning && isNewer(f)) state.sheet.morning = { r: morning, ctx: scanCtx() };
+      renderSheet(true);
     } else if (job.mode === 'train') {
       toast('המודל אומן. סריקה חדשה עם הסיכויים מתחילה לבד ותסתיים בעוד כשעה.');
       state.tab = 'perf'; render();
@@ -1832,6 +2106,11 @@
       openTelegram();
     } else toast(job.mode === 'test-alert' ? 'הודעת הבדיקה נשלחה' : 'ההרצה הסתיימה והנתונים עודכנו');
   }
+
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el && el.dataset && el.dataset.note) state.noteDraft[el.dataset.note] = el.value;
+  });
 
   // ------------------------------------------------------------------ shell
   function loader() { return `<div class="loader"><div class="sweep"></div><span>טוען את הסריקה…</span></div>`; }
@@ -1852,7 +2131,7 @@
   function shell() {
     app.innerHTML = `
       <header class="topbar"><div class="topbar-in">
-        <div class="brand">${RADAR_MARK}<h1>רדאר מניות</h1></div>
+        <div class="brand">${RADAR_MARK}<div class="brand-t"><h1>רדאר מניות</h1><span class="ver" id="ver-lbl">גרסה ${SYSTEM_VERSION}</span></div></div>
         <button class="day-btn" data-act="days" id="day-btn" aria-label="בחירת יום">${ICON.cal}<span id="day-lbl">–</span></button>
         <button class="icon-btn" data-act="guide" aria-label="איך קוראים את הרדאר">${ICON.help}</button>
         <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
@@ -1870,6 +2149,8 @@
     const main = document.getElementById('main');
     const views = { today: viewToday, saved: viewSaved, market: viewMarket, perf: viewPerf, learn: viewLearn, results: viewResults, search: viewSearch };
     main.innerHTML = (views[state.tab] || viewToday)();
+    const ver = document.getElementById('ver-lbl');
+    if (ver) { ver.textContent = versionLine(); const m = (state.data || {}).model; ver.title = m && m.trained ? (m.passed ? 'המודל עבר את הבדיקה ובוחר את המניות' : 'המודל לא עבר את הבדיקה ולא בשימוש') : ''; }
     const badge = document.querySelector('.nav-badge');
     if (badge) { const n = savedGet().list.length; badge.textContent = n; badge.hidden = !n; }
     document.querySelectorAll('.nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === state.tab ? 'page' : 'false'));
@@ -1941,7 +2222,8 @@
     }
     if (t.dataset.open != null && state.data) {
       const r = state.data.results[+t.dataset.open];
-      openDetail(r, { spark_dates: state.data.spark_dates, date: state.data.date, demo: state.demo, spy_closes: state.data.spy_closes });
+      openDetail(r, scanCtx());
+      upgradeToFresh(r);
       return;
     }
     if (t.dataset.period) { state.sheet.period = +t.dataset.period; renderSheet(true); return; }
@@ -1959,6 +2241,13 @@
     else if (act === 'detail-full') { state.sheet.full = true; renderSheet(); }
     else if (act === 'open-learn') { setView('full'); state.tab = 'learn'; render(); }
     else if (act === 'open-tgs') openTelegram();
+    else if (act === 'show-morning') { const sh = state.sheet; sh.fresh = { r: sh.r, ctx: sh.ctx }; sh.r = sh.morning.r; sh.ctx = sh.morning.ctx; renderSheet(true); }
+    else if (act === 'show-fresh') { const sh = state.sheet; sh.r = sh.fresh.r; sh.ctx = sh.fresh.ctx; sh.fresh = null; renderSheet(true); }
+    else if (act === 'note-stance') { const k = t.dataset.t; state.noteStance[k] = state.noteStance[k] === t.dataset.st ? null : t.dataset.st; renderSheet(true); }
+    else if (act === 'note-save') addNote(t.dataset.t);
+    else if (act === 'note-ask') { state.noteAsk = t.dataset.id; renderSheet(true); }
+    else if (act === 'note-del') delNote(t.dataset.id);
+    else if (act === 'note-del-no') { state.noteAsk = null; renderSheet(true); }
     else if (act === 'save') toggleSave(t.dataset.t);
     else if (act === 'unsave-ask') { state.unsaveAsk = t.dataset.t; render(); }
     else if (act === 'unsave') toggleSave(t.dataset.t);

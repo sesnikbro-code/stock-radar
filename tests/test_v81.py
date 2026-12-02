@@ -196,6 +196,14 @@ class TestModelPicks(unittest.TestCase):
             res = run_scan(s, demo=True, model_path=path)
             self.assertEqual(res["pick_mode"], "model")
             self.assertTrue(all(r.get("vol_penalty", 0) == 0 for r in res["results"]))   # the model is not vetoed twice
+            # refreshing one stock later: placed in the scan's ranking of the whole market, same rules
+            top = res["picks"][0]["ticker"]
+            out = min((r for r in res["results"] if r["why_not"] == "band"), key=lambda r: r["model_score"])["ticker"]
+            one = run_scan(s, demo=True, tickers=[top, out], model_path=path)
+            self.assertEqual(one["rules"], "model")
+            got = {r["ticker"]: r for r in one["results"]}
+            self.assertTrue(got[top]["pick"])
+            self.assertEqual(got[out]["why_not"], "band")
             self.assertTrue(res["picks"])
             for r in res["picks"]:
                 self.assertTrue(r["in_band"])
