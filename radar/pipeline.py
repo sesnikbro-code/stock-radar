@@ -197,6 +197,13 @@ def _rule_band_ref(journal, key: str, today) -> set | None:
     return set(ref.get("band") or [])
 
 
+def robust_edge(d: dict | None) -> float:
+    """How much a tested method beat the average stock in its weaker period of the 5-year check (A or B)."""
+    d = d or {}
+    a, b = d.get("edge_sel"), d.get("edge_fin")
+    return float(min(a, b)) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else float("-inf")
+
+
 def vol_penalty(atr_pct: float | None, settings) -> float:
     """Points off the upside score for a very volatile stock. Over 5 years the most volatile fifth of the stocks
     lost 1.55% per trade on average while the calmest fifth made 0.31%."""
@@ -388,6 +395,14 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     # picks come from the model when it passed its test (and the self-review did not find it failing live)
     use_model = (model is not None and model.quality > 0 and bool(settings.get("scan.pick_by_model", True))
                  and not (rstate.get("drift") == "bad" and rstate.get("model_id") == mid))
+    # 8.16: when the model and a simple rule both passed, the one that beat the average stock by more in its WEAKER
+    # period picks (the steadier one, not the one with the luckier half)
+    if use_model and model.rule is not None and settings.get("scan.pick_by_rule", True) \
+            and robust_edge(model.rule) > robust_edge(model.meta.get("validation")):
+        use_model = False
+        log.info("גם המודל וגם הכלל עברו את הבדיקה. הכלל ניצח את המניה הממוצעת ביותר בתקופה החלשה שלו (%+.2f%% מול "
+                 "%+.2f%% לעסקה), ולכן הוא בוחר", 100 * robust_edge(model.rule),
+                 100 * robust_edge(model.meta.get("validation")))
     pre = None
     if use_model and not tickers:
         try:
@@ -639,7 +654,8 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         return live.get("ret_adj", (r.get("prob_hist") or {}).get("ret") or 0)
 
     # why each stock was or was not picked (the self-review checks later whether each filter was right)
-    check_edge = settings.get("scan.require_model_edge") and model is not None and model.quality > 0
+    check_edge = (settings.get("scan.require_model_edge") and model is not None and model.quality > 0
+                  and not rule_active)   # the rule picks by its own test, not by the model's levels
     for r in results:
         if r.get("fund"):             # a fund or ETF, not a company
             r["why_not"] = "fund"
@@ -755,8 +771,15 @@ def _method_summary(model: ProbModel | None, rule_active: bool) -> dict | None:
             "label": selrules.label(r.get("key")), "why": r.get("why"), "fin_ret": fin.get("ret"),
             "fin_spy": fin.get("spy"), "fin_win": fin.get("win"), "fin_n": fin.get("n"), "all_ret": all_fin.get("ret"),
             "edge_sel": r.get("edge_sel"), "edge_fin": r.get("edge_fin"), "plan": (r.get("plan") or {}).get("he"),
+            "sel_ret": (r.get("sel") or {}).get("ret"), "all_sel": (r.get("all_sel") or {}).get("ret"),
+            "model_passed": bool(model is not None and model.quality > 0),
+            "rule_min_edge": _finite(robust_edge(r)), "model_min_edge": _finite(robust_edge(model.meta.get("validation"))),
             "tried": [{k: x.get(k) for k in ("key", "he", "sel_ret", "fin_ret", "edge_sel", "edge_fin")}
                       for x in r.get("rules") or []]}
+
+
+def _finite(x: float) -> float | None:
+    return float(x) if np.isfinite(x) else None
 
 
 def _model_summary(model: ProbModel | None) -> dict | None:

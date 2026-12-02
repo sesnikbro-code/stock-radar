@@ -82,7 +82,7 @@
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.8c0 1.6-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>',
   };
   const APP_VERSION = 8;  // shown once: what is new in this version
-  const SYSTEM_VERSION = '8.15';  // shown at the top; the scan data carries the version of the code that made it
+  const SYSTEM_VERSION = '8.16';  // shown at the top; the scan data carries the version of the code that made it
   const RADAR_MARK = '<svg class="radar-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" style="fill:var(--accent-soft)"/><circle cx="16" cy="16" r="14" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><circle cx="16" cy="16" r="8.5" fill="none" style="stroke:var(--accent)" stroke-width="1" opacity=".55"/><path d="M16 16L16 2A14 14 0 0 1 28.1 9z" style="fill:var(--accent)" opacity=".35"/><path d="M16 16L28.1 9" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round"/><circle cx="21.5" cy="11.5" r="2" style="fill:var(--good)"/></svg>';
 
   // ------------------------------------------------------------------ state
@@ -390,7 +390,9 @@
   function methodLine(d) {
     const mt = (d && d.method) || null;
     if (ruleOn(d)) {
-      return `הבחירות לפי הכלל "${esc(mt.label)}": ${esc(mt.why || '')}. הכלל עבר את הבדיקה על 5 שנים – בבדיקה הסופית, על תקופה שלא שימשה לשום החלטה, 10 המובילות שלו ${N(pct(mt.fin_ret, 1, true))} לעסקה, כל המניות ${N(pct(mt.all_ret, 1, true))}${isNum(mt.fin_spy) ? `, ${SPX} ${N(pct(mt.fin_spy, 1, true))}` : ''}.`;
+      const both = mt.model_passed && isNum(mt.rule_min_edge) && isNum(mt.model_min_edge)
+        ? ` גם המודל עבר, אבל הכלל יציב יותר: גם בתקופה החלשה שלו ניצח את המניה הממוצעת ב־${N(pct(mt.rule_min_edge, 1, true))} לעסקה, המודל ב־${N(pct(mt.model_min_edge, 1, true))}.` : '';
+      return `הבחירות לפי הכלל "${esc(mt.label)}": ${esc(mt.why || '')}. הכלל עבר את הבדיקה על 5 שנים – בבדיקה הסופית, על תקופה שלא שימשה לשום החלטה, 10 המובילות שלו ${N(pct(mt.fin_ret, 1, true))} לעסקה, כל המניות ${N(pct(mt.all_ret, 1, true))}${isNum(mt.fin_spy) ? `, ${SPX} ${N(pct(mt.fin_spy, 1, true))}` : ''}.${both}`;
     }
     let t = modelLine(d && d.model);
     if (mt && mt.tried && mt.tried.length && !mt.passed) {

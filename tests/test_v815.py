@@ -115,6 +115,24 @@ class TestRules(unittest.TestCase):
             if outs:
                 self.assertEqual(got[outs[0]["ticker"]]["why_not"], "band")
 
+            # 8.16: both passed - the one that beat the average by more in its weaker period picks
+            meta["quality"] = 1.0
+            meta["validation"]["passed"] = True
+            meta["validation"]["edge_sel"], meta["validation"]["edge_fin"] = 0.0046, 0.0123   # min 0.46%
+            meta["rule"]["edge_sel"], meta["rule"]["edge_fin"] = 0.0146, 0.0101                # min 1.01%
+            path.write_text(json.dumps(_clean(meta)), encoding="utf-8")
+            res3 = run_scan(s, demo=True, model_path=path)
+            self.assertEqual(res3["pick_mode"], "rule")
+            self.assertAlmostEqual(res3["method"]["rule_min_edge"], 0.0101)
+            self.assertTrue(res3["method"]["model_passed"])
+            meta["rule"]["edge_sel"] = 0.003                                                    # min 0.3%: the model
+            path.write_text(json.dumps(_clean(meta)), encoding="utf-8")
+            res4 = run_scan(s, demo=True, model_path=path)
+            self.assertEqual(res4["pick_mode"], "model")
+            self.assertFalse(res4["method"]["active"])
+            meta["quality"] = 0.0
+            meta["validation"]["passed"] = False
+
             # no rule passed either: the combined score, and the app is told so
             meta["rule"]["passed"] = False
             path.write_text(json.dumps(_clean(meta)), encoding="utf-8")
