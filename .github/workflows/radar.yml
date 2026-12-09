@@ -66,5 +66,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+      # GitHub sometimes can't find the site package it was just given ("No artifacts named github-pages").
+      # The scan is already saved by then, so the site upload is simply tried again after a minute.
       - if: always()
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: always() && steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - if: always() && steps.deploy.outcome == 'failure'
+        id: deploy2
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: always() && steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 120
+      - if: always() && steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
