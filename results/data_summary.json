@@ -1,0 +1,33 @@
+{
+ "tickers": 5908,
+ "days": 4169,
+ "first": "2010-06-01",
+ "last": "2026-12-24",
+ "missing": 50,
+ "liquid": 5195,
+ "sic": 5077,
+ "earnings": 3825,
+ "facts": 1981205,
+ "minutes": 24.0,
+ "facts_by_concept": {
+  "NetIncomeLoss": 207870,
+  "Assets": 190861,
+  "StockholdersEquity": 187459,
+  "CashAndCashEquivalentsAtCarryingValue": 181179,
+  "OperatingIncomeLoss": 169339,
+  "EntityCommonStockSharesOutstanding": 141554,
+  "CommonStockSharesOutstanding": 134326,
+  "WeightedAverageNumberOfDilutedSharesOutstanding": 128836,
+  "GrossProfit": 96810,
+  "Revenues": 90573,
+  "RevenueFromContractWithCustomerExcludingAssessedTax": 75278,
+  "ResearchAndDevelopmentExpense": 73472,
+  "LongTermDebt": 62142,
+  "CostOfGoodsAndServicesSold": 58473,
+  "NetCashProvidedByUsedInOperatingActivities": 49020,
+  "CostOfRevenue": 40847,
+  "PaymentsToAcquirePropertyPlantAndEquipment": 38918,
+  "SalesRevenueNet": 32410,
+  "CostOfGoodsSold": 21838
+ }
+}
