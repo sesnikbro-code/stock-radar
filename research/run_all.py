@@ -7,7 +7,7 @@ import traceback
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-EXPERIMENTS = ["exp_methods"]
+EXPERIMENTS = ["exp_exits"]
 
 if __name__ == "__main__":
     Path("results").mkdir(exist_ok=True)
