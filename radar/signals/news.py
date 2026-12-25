@@ -105,7 +105,7 @@ def analyze_news(news: list[dict], lookback_days: int, now: datetime | None = No
             continue
         side = "חדשות חיוביות" if x["s"] > 0 else "חדשות שליליות"
         src = f" ({x['source']})" if x.get("source") else ""
-        res.reasons.append(f"{side}: {x['label']}{src}")
+        res.reasons.append(f"{side}{src}" if x["label"] == side else f"{side}: {x['label']}{src}")
     res.data = {"n": len(scored), "items": [{"title": x["title"], "url": x.get("url", ""), "s": x["s"],
                                              "label": x["label"]} for x in top] if show_titles else []}
     if "dilution" in flags:

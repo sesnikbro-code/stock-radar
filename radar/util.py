@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -48,6 +49,31 @@ def pct(v: float | None, digits: int = 0, sign: bool = False) -> str:
     out = fmt.format(v)
     # LRM keeps "+12%" / "-12%" readable inside right-to-left Hebrew text
     return "\u200e" + out if out[:1] in "+-" else out
+
+
+_GOOD = re.compile(r"^עלתה |^קפצה |עקף את תחזית|לפחות כפול מתחזית|חדשות חיוביות|בדרך כלל חיובי|סימן לצבירה|בשיא של 52|^קרובה לשיא|מגמה עולה|"
+                   r"מעלים תחזיות|הימור על עלייה|תומך ב|^שודרגה ")
+_BAD = re.compile(r"^ירדה |פספס את תחזית|מתחת לתחזית|חדשות שליליות|בדרך כלל שלילי|לחץ מכירות|^רחוקה |מגמה חלשה|התחזיות יורדות|הימור על ירידה|"
+                  r"לוחץ על|מכירות לא מתוכננות|לא נרשמו קניות|עימות צבאי")
+_COUNTS = re.compile(r"(\d+) (?:עדכוני תחזית כלפי מעלה|שדרוגים/העלאות יעד) ו־(\d+)")
+
+
+def reason_side(text: str) -> int:
+    """Is this sentence for the stock (1), against it (-1), or does it depend on its signal (0)? One signal can say two
+    opposite things: 'the forecast fell 3%' and '7 forecasts up, 3 down' come together, and only one of them is good."""
+    m = re.match(r"^תחזית הרווח .*?(עלתה|ירדה) ", text)
+    if m:
+        return 1 if m.group(1) == "עלתה" else -1
+    m = _COUNTS.search(text)
+    if m:
+        up, down = int(m.group(1)), int(m.group(2))
+        return (up > down) - (up < down)
+    m = re.match(r"^מחיר היעד הממוצע .*\(\u200e?([+-])", text)
+    if m:
+        return 1 if m.group(1) == "+" else -1
+    if "פחות מ־S&P" in text:
+        return 0
+    return -1 if _BAD.search(text) else 1 if _GOOD.search(text) else 0
 
 
 @dataclass

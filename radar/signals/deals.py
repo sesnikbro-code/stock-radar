@@ -36,6 +36,7 @@ COMPLETION_ITEMS = {"2.01", "5.01"}
 MIN_JUMP = 0.10        # cumulative rise around the first deal filing that marks the company as the target
 MIN_DAY_JUMP = 0.08    # ... or a single day this strong
 DEAL_WINDOW_DAYS = 365
+BUYER_DAYS = 120       # a buyer with no merger filing for this long has finished the deal (or dropped it)
 NEWS_DAYS = 45
 
 
@@ -254,10 +255,13 @@ def deal_check(filings: list[dict], closes: pd.Series | None, news: list[dict] |
                        text=f"בתהליך רכישה: מאז {first:%d/%m} יש דיווחי מיזוג ל־SEC ({out['forms']}){rise}. "
                             f"הרווח האפשרי מוגבל למחיר העסקה{back}.")
             return out
-        out.update(status="involved", short="מעורבת בעסקת מיזוג",
-                   text=f"החברה מעורבת בעסקת מיזוג (דיווחים ל־SEC מאז {first:%d/%m}: {out['forms']}), "
-                        "כנראה כצד הרוכש. לבדוק את תנאי העסקה לפני כל החלטה.")
-        return out
+        # no jump and no headline: the buyer's side. Proxy material alone is mostly an ordinary annual meeting.
+        if (asof - last).days <= BUYER_DAYS and any(x["f"] in DEAL_FORMS for x in cluster):
+            out.update(status="involved", short="מעורבת בעסקת מיזוג",
+                       text=f"החברה מעורבת בעסקת מיזוג, כנראה כצד הרוכש (הדיווח האחרון ל־SEC: {last:%d/%m}, {out['forms']}). "
+                            "לבדוק את תנאי העסקה לפני כל החלטה.")
+            return out
+        out.update(date=None, forms="", jump=None, base=None)
     if headline:
         # a headline alone can be talk (an activist, a rumor); with the price jump of an offer it is a deal
         react = price_reaction(closes, headline["date"])

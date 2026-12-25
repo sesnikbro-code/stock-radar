@@ -356,6 +356,43 @@ class TestCompanyMemory(unittest.TestCase):
         self.assertEqual(len(data_quality({**h, "sector": 0})), 1)
 
 
+class TestReasons(unittest.TestCase):
+    def test_every_sentence_on_its_own_side(self):
+        from radar.pipeline import explain
+        from radar.util import SignalResult
+
+        rev = SignalResult("analyst_revisions", 0.4, 0.9, ["תחזית הרווח לשנה הבאה ירדה 3% ב־30 הימים האחרונים",
+                                                           "בחודש האחרון 7 עדכוני תחזית כלפי מעלה ו־3 כלפי מטה"])
+        pead = SignalResult("earnings", -0.5, 0.9, ["ירדה 3% מתחת לשוק בתגובה לדוח הרבעוני לפני כ־40 ימי מסחר – מניות כאלה נוטות להמשיך לחלוש",
+                                                    "הרווח בדוח האחרון עקף את תחזית האנליסטים ב־5%"])
+        macro = SignalResult("macro", 0.3, 0.8, ["מצב השוק חיובי, והמניה תנודתית מהשוק (בטא 1.4)"])
+        why = explain({"a": rev, "b": pead, "c": macro}, {"a": 1.0, "b": 1.0, "c": 1.0})
+        self.assertEqual(why["pros"], [rev.reasons[1], macro.reasons[0], pead.reasons[1]])
+        self.assertEqual(why["cons"], [pead.reasons[0], rev.reasons[0]])
+
+    def test_sides(self):
+        from radar.util import pct, reason_side
+        for text, side in (("עלתה 50% בשלושת החודשים האחרונים, 54% יותר מ־S&P 500", 1), ("עלתה 5% בשלושת החודשים האחרונים, 2% פחות מ־S&P 500", 0),
+                           ("קרובה לשיא השנתי (10% מתחתיו)", 1), ("רחוקה 40% מהשיא השנתי ומתחת לממוצע 200 ימים", -1),
+                           ("בחודש האחרון: 2 שדרוגים/העלאות יעד ו־5 הורדות", -1), ("מחזור גבוה פי 2.0 עם ירידה במחיר – לחץ מכירות", -1),
+                           (f"מחיר היעד הממוצע של 9 אנליסטים: 8.00$ ({pct(-0.2, sign=True)} מהמחיר)", -1),
+                           (f"מחיר היעד הממוצע של 9 אנליסטים: 12.00$ ({pct(0.2, sign=True)} מהמחיר)", 1),
+                           ("המתיחות סביב מתקפות סייבר עלתה (פי 1.2 מהממוצע) – בדרך כלל חיובי לענף הסייבר", 1),
+                           ("המתיחות סביב סין ירדה (פי 0.7 מהממוצע) – בדרך כלל שלילי לענף הביטחון", -1),
+                           ("צמיחה בישראל: 3.0% השנה, תחזית 4.0% לשנה הבאה (IMF), אינפלציה 2.0%", 0)):
+            self.assertEqual(reason_side(text), side, text)
+
+    def test_an_old_deal_of_the_buyer_is_over(self):
+        from radar.signals.deals import deal_check, parse_filings
+        flat = pd.Series(np.linspace(50, 53, 260), index=pd.bdate_range(end="2026-12-24", periods=260))
+        block = lambda *rows: parse_filings({"form": [r[0] for r in rows], "filingDate": [r[1] for r in rows], "items": [r[2] for r in rows]})  # noqa: E731
+        ask = lambda f: deal_check(f, flat, [], "GMAB", "Genmab A/S", date(2026, 12, 25))  # noqa: E731
+        self.assertIsNone(ask(block(("SC TO-T/A", "2025-12-30", "")))["status"])                # finished a year ago
+        self.assertEqual(ask(block(("SC TO-T", "2026-11-20", "")))["status"], "involved")
+        # proxy material next to an ordinary agreement is not a merger
+        self.assertIsNone(ask(block(("DEFA14A", "2026-11-20", ""), ("8-K", "2026-11-19", "1.01")))["status"])
+
+
 class TestPaperTradesBackup(unittest.TestCase):
     def test_a_paper_trade_travels_with_the_notes(self):
         import notes

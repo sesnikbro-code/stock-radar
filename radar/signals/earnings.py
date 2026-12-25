@@ -31,8 +31,10 @@ def earnings_drift_signal(feats: dict, horizon: int = 63) -> SignalResult:
     elif r <= -0.03:
         reasons.append(f"ירדה {pct(-r)} מתחת לשוק בתגובה לדוח הרבעוני {when} – מניות כאלה נוטות להמשיך לחלוש")
     if s is not None and s >= 0.05:
-        reasons.append(f"הרווח בדוח האחרון עקף את תחזית האנליסטים ב־{pct(s)}")
+        reasons.append("הרווח בדוח האחרון היה לפחות כפול מתחזית האנליסטים" if s >= 0.995 else      # capped at 100%
+                       f"הרווח בדוח האחרון עקף את תחזית האנליסטים ב־{pct(s)}")
     elif s is not None and s <= -0.05:
-        reasons.append(f"הרווח בדוח האחרון פספס את תחזית האנליסטים ב־{pct(-s)}")
+        reasons.append("הרווח בדוח האחרון היה רחוק מאוד מתחת לתחזית האנליסטים" if s <= -0.995 else
+                       f"הרווח בדוח האחרון פספס את תחזית האנליסטים ב־{pct(-s)}")
     conf = 0.9 if s is not None else 0.7
     return SignalResult("earnings_drift", score, conf, reasons, data={"reaction": r, "surprise": s, "days": days})

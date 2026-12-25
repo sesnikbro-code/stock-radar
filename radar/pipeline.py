@@ -38,7 +38,7 @@ from .sources import telegram
 from .sources.sec import flatten_filings, is_fund_name
 from .train import base_plan
 from .usmarket import last_session
-from .util import MarketContext, SignalResult, TickerData, num
+from .util import MarketContext, SignalResult, TickerData, num, reason_side
 
 log = logging.getLogger("radar.pipeline")
 
@@ -230,12 +230,16 @@ def is_fund(td: TickerData) -> bool:
 
 
 def explain(sigs: dict[str, SignalResult], weights: dict) -> dict:
-    """Hebrew 'why' lists: strongest positive contributions first, then warnings."""
+    """Hebrew 'why' lists: strongest positive contributions first, then warnings. Every sentence goes to the side it speaks
+    for, also when the rest of its signal says the opposite."""
     contrib = sorted(((weights.get(k, 0) * s.conf * s.score, k, s) for k, s in sigs.items() if s.reasons),
                      key=lambda x: x[0], reverse=True)
-    pros = [r for c, _k, s in contrib if c > 0.02 for r in s.reasons][:6]
-    cons = [r for c, _k, s in reversed(contrib) if c < -0.02 for r in s.reasons][:4]
-    return {"pros": pros, "cons": cons}
+    up, down = [x for x in contrib if x[0] > 0.02], [x for x in reversed(contrib) if x[0] < -0.02]
+    say = lambda group, side, exact: [r for _c, _k, s in group for r in s.reasons  # noqa: E731
+                                      if (reason_side(r) == side if exact else reason_side(r) != -side)]
+    pros = say(up, 1, False) + say(down, 1, True)
+    cons = say(down, -1, False) + say(up, -1, True)
+    return {"pros": pros[:6], "cons": cons[:4]}
 
 
 def build_context(src, settings, panel, today, candidates_info: list[TickerData], journal: Journal) -> MarketContext:

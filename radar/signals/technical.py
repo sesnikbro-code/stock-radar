@@ -117,7 +117,7 @@ def technical_signals(tech: dict) -> dict[str, SignalResult]:
         if dist is not None and dist > -0.03:
             reasons.append("נסחרת בשיא של 52 שבועות")
         elif dist is not None and dist > -0.12:
-            reasons.append(f"נסחרת {pct(-dist)} מתחת לשיא השנתי")
+            reasons.append(f"קרובה לשיא השנתי ({pct(-dist)} מתחתיו)")
         if close and s50 and s200 and close > s50 > s200:
             reasons.append("מעל הממוצעים הנעים של 50 ו־200 ימים (מגמה עולה)")
         if sq is not None and sq < 1.15:
