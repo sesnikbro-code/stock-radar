@@ -33,6 +33,7 @@ DEFAULTS: dict = {
     "scan": {
         "top_candidates": 100,
         "max_picks": 10,
+        "min_screened": 800,          # fewer stocks with prices than this = Yahoo sent a partial answer: no new list
         "min_upside_score": 60,
         "max_risk_score": 80,
         "require_model_edge": True,   # skip picks whose probability level lost money in the model's test

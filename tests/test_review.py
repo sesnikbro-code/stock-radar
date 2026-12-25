@@ -135,7 +135,9 @@ def _seed(j: Journal, n_days=12, per_day=40, bad_key="atr_pct", seed=1):
             kind = 1 if ret21 > 0.03 else -1
             out.append((rd, t, "closed", rd, 20.0, 19.0, 23.0, rd, 20 * (1 + ret21), kind, ret21, ret21 * 20, 10,
                         0.0, 0.5, ret21, 0.0))
-    j.conn.executemany("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", pred)
+    cols = ("run_date, ticker, bar_date, pick, why_not, price, atr, cost, prob, exp_ret, bucket, model, upside, risk, "
+            "sector, earnings_date, risk_off, ext50, feats, signals, pros, plan, tg")
+    j.conn.executemany(f"INSERT INTO predictions ({cols}) VALUES ({','.join('?' * 23)})", pred)
     j.conn.executemany("INSERT INTO outcomes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", out)
     j.conn.commit()
 

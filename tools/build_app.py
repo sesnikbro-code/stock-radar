@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+SCRIPTS = ("workflow.js", "scope.js", "train.js", "app.js")
 
 
 def write_workflow_js() -> None:
@@ -22,35 +24,48 @@ def write_workflow_js() -> None:
 
 
 def make_icons() -> None:
+    """The scope as an app icon: dark glass, two rings, the beam and three amber echoes."""
     try:
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageFilter
     except ImportError:
         print("Pillow not installed - icons not regenerated")
         return
-    bg, ring, sweep, blip = (13, 107, 131), (213, 234, 240), (75, 183, 211), (68, 196, 134)
 
     def draw(size: int, safe: float) -> Image.Image:
         s = size * 4
-        im = Image.new("RGB", (s, s), bg)
-        d = ImageDraw.Draw(im, "RGBA")
+        im = Image.new("RGB", (s, s), (4, 22, 31))
         c, r = s / 2, s / 2 * safe
-        d.pieslice([c - r, c - r, c + r, c + r], -90, -30, fill=sweep + (110,))
-        for k, w in ((1.0, 0.035), (0.62, 0.022), (0.26, 0.022)):
-            rr = r * k
-            d.ellipse([c - rr, c - rr, c + rr, c + rr], outline=ring + (255 if k == 1 else 150,), width=max(2, int(s * w)))
+        box = lambda k: [c - r * k, c - r * k, c + r * k, c + r * k]  # noqa: E731
+        d = ImageDraw.Draw(im, "RGBA")
+        for i in range(24):                                   # the glass is lighter in the middle
+            k, t = 1 - i / 24, i / 23
+            d.ellipse(box(k), fill=(int(8 + 11 * t), int(33 + 40 * t), int(45 + 48 * t), 255))
+        for i in range(30):                                   # the beam fades behind its front edge
+            d.pieslice(box(1), -90 + i * 2, -88 + i * 2, fill=(70, 207, 232, int(8 + 118 * (i / 29) ** 2)))
+        for k, w, al in ((1.0, 0.022, 255), (0.64, 0.012, 130), (0.3, 0.012, 130)):
+            d.ellipse(box(k), outline=(134, 212, 235, al), width=max(2, int(s * w)))
         ang = math.radians(-30)
-        d.line([c, c, c + r * math.cos(ang), c + r * math.sin(ang)], fill=ring + (255,), width=int(s * 0.03))
-        bx, by, br = c + r * 0.5 * math.cos(math.radians(-62)), c + r * 0.5 * math.sin(math.radians(-62)), s * 0.055
-        d.ellipse([bx - br, by - br, bx + br, by + br], fill=blip + (255,))
-        d.ellipse([c - s * 0.03, c - s * 0.03, c + s * 0.03, c + s * 0.03], fill=ring + (255,))
+        d.line([c, c, c + r * math.cos(ang), c + r * math.sin(ang)], fill=(200, 246, 255, 255), width=int(s * 0.016))
+        echoes = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        e = ImageDraw.Draw(echoes)
+        for k, a0, a1 in ((0.64, 196, 238), (0.82, 62, 88), (0.46, 118, 160)):
+            w = int(s * 0.046)
+            b = [c - r * k - w / 2, c - r * k - w / 2, c + r * k + w / 2, c + r * k + w / 2]
+            e.arc(b, a0, a1, fill=(255, 196, 77, 255), width=w)
+            for a in (a0, a1):                                # round ends
+                x, y = c + r * k * math.cos(math.radians(a)), c + r * k * math.sin(math.radians(a))
+                e.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=(255, 196, 77, 255))
+        glow = echoes.resize((s // 8, s // 8)).filter(ImageFilter.GaussianBlur(s / 8 * 0.02)).resize((s, s))
+        im.paste(Image.new("RGB", (s, s), (255, 196, 77)), (0, 0), glow.getchannel("A").point(lambda v: int(v * 0.6)))
+        im.paste(echoes, (0, 0), echoes)
         return im.resize((size, size), Image.LANCZOS)
 
     out = DOCS / "icons"
     out.mkdir(parents=True, exist_ok=True)
-    draw(192, 0.78).save(out / "icon-192.png")
-    draw(512, 0.78).save(out / "icon-512.png")
-    draw(512, 0.62).save(out / "icon-maskable-512.png")
-    draw(180, 0.74).save(out / "apple-touch-icon.png")
+    draw(192, 0.82).save(out / "icon-192.png")
+    draw(512, 0.82).save(out / "icon-512.png")
+    draw(512, 0.66).save(out / "icon-maskable-512.png")
+    draw(180, 0.8).save(out / "apple-touch-icon.png")
 
 
 def build_preview(site: Path, out: Path) -> None:
@@ -61,21 +76,19 @@ def build_preview(site: Path, out: Path) -> None:
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     body = html.split("<!--APP-->")[1].split("<!--/APP-->")[0]
     css = (DOCS / "app.css").read_text(encoding="utf-8")
-    js = (DOCS / "app.js").read_text(encoding="utf-8")
-    wf = (DOCS / "workflow.js").read_text(encoding="utf-8")
+    for f in sorted((DOCS / "fonts").glob("*.woff2")):
+        css = css.replace(f"fonts/{f.name}", "data:font/woff2;base64," + base64.b64encode(f.read_bytes()).decode())
+    js = "\n".join(f"<script>{(DOCS / n).read_text(encoding='utf-8')}</script>" for n in SCRIPTS)
     embed = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     page = f"""<title>רדאר מניות</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&family=Secular+One&display=swap">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html{{direction:rtl}}
 {css}
 </style>
 <div dir="rtl" lang="he">{body}</div>
 <script>window.__RADAR_EMBED__={embed};</script>
-<script>{wf}</script>
-<script>{js}</script>
+{js}
 """
     out.write_text(page, encoding="utf-8")
     print(f"preview: {out} ({out.stat().st_size // 1024} KB)")

@@ -14,7 +14,7 @@ import pandas as pd
 from . import review as selfreview
 from . import rules as selrules
 from . import tgwatch
-from .dataguard import clean_price_glitches
+from .dataguard import clean_price_glitches, finished_days, missing_last_day
 from .features import (EARN, INDUSTRY, INSIDER, INSIDER_HISTORY_DAYS, IndustryPeers, live_features, market_at,
                        tech_frame)
 from .journal import Journal
@@ -36,9 +36,16 @@ from .sources.countries import SHELL_DOMICILES, iso3_for
 from .sources import telegram
 from .sources.sec import flatten_filings, is_fund_name
 from .train import base_plan
+from .usmarket import last_session
 from .util import MarketContext, SignalResult, TickerData, num
 
 log = logging.getLogger("radar.pipeline")
+
+
+class PartialData(RuntimeError):
+    """The price source sent only a part of the market. Not a fault of the app: the list of the day before stays and
+    the next scheduled run tries again."""
+
 
 GOV_SECTORS = {"Industrials", "Technology", "Healthcare"}
 MODULE_SIGNALS = {
@@ -317,6 +324,21 @@ def data_quality(health: dict) -> list[str]:
     return out
 
 
+def past_modes(folder: Path) -> dict[str, str]:
+    """How the picks of each earlier day were chosen, read from the saved daily files (the journal keeps it itself
+    from version 9 on)."""
+    out = {}
+    for p in sorted(Path(folder).glob("20??-??-??.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        mode = d.get("pick_mode") or "score"
+        key = (d.get("method") or {}).get("key")
+        out[p.stem] = f"rule:{key}" if mode == "rule" and key else mode
+    return out
+
+
 def load_model(settings, demo: bool, model_path: Path | None) -> ProbModel | None:
     path = Path(model_path) if model_path else settings.data_dir / ("model_demo.json" if demo else "model.json")
     m = ProbModel.load(path) if path.exists() else None
@@ -375,9 +397,26 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     panel = src.prices(sorted(set(meta) | {"SPY"}), settings.get("scan.history_period"))
     if panel["Close"].empty:
         raise RuntimeError("לא התקבלו נתוני מחירים. בדוק חיבור לאינטרנט.")
+    session, partial_day = None, None
+    if not getattr(src, "is_demo", False):
+        session = last_session()                       # only finished trading days count, and for (almost) all stocks
+        lost = missing_last_day(panel, session, float(filters.get("min_dollar_volume") or 0) / 2)
+        n_ok = int(panel["Close"].iloc[-1].notna().sum())
+        if len(lost) > max(3, 0.1 * n_ok) or (tickers and lost):
+            log.warning("ל־%d מניות חסר המחיר של %s. מבקש אותו שוב מ־Yahoo.", len(lost), session)
+            panel, n_fill = src.fill_day(panel, session, lost)
+            log.info("הושלמו %d מתוך %d", n_fill, len(lost))
+        panel, day_info = finished_days(panel, session)
+        if day_info["unfinished"]:
+            log.info("הבורסה פתוחה עכשיו: היום הנוכחי לא נספר, הסריקה לפי הסגירה של %s", day_info["bar_date"])
+        if day_info["bar_date"] and day_info["bar_date"] < session.isoformat():
+            partial_day = f"מחירי הסגירה של {session:%d/%m} עוד לא התקבלו מ־Yahoo, לכן הסריקה לפי הסגירה הקודמת"
     panel, price_fixes = clean_price_glitches(panel)   # one wrong price must not hit a stop or make a breakout
     feats = compute_panel_features(panel)
     t_last = panel["Close"].index[-1]
+    # the day this scan is filed under: the day after the closing prices it used. One scan per trading day, whatever
+    # hour the cloud started it (two scans of the same trading day replace each other instead of counting twice).
+    run_day = (t_last.date() + timedelta(days=1)) if session is not None and not tickers else today
     elig = eligibility(feats, filters).loc[t_last].copy()
     forced = set(watch) | (set(meta) if tickers else set())  # discovery stocks must still pass the filters
     # saved / watchlist stocks are analysed every day even when they fail the liquidity and price filters, but such a
@@ -389,6 +428,11 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     tech_df = scores_at(feats, t_last, elig, weights_cfg)
     if tech_df.empty:
         raise RuntimeError("אף מניה לא עברה את מסנני הנזילות והמחיר.")
+    min_screened = int(settings.get("scan.min_screened") or 0)
+    if not tickers and session is not None and len(tech_df) < min_screened:
+        # most prices are missing: keep yesterday's list instead of 'choosing' from a handful of stocks
+        raise PartialData(f"Yahoo שלח היום מחירים רק ל־{len(tech_df)} מניות, לכן הרשימה הקודמת נשארה. "
+                          f"הריצה הבאה תנסה שוב.")
     ranked = tech_df.sort_values("tech_score", ascending=False)
     top_n = settings.get("scan.top_candidates")
     spy_all = panel["Close"]["SPY"] if "SPY" in panel["Close"].columns else None
@@ -622,6 +666,8 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
               "telegram": len(tg_posts) if tg_on else None, "price_fixes": sum(price_fixes.values()),
               "funds": sum(1 for r in results if r.get("fund"))}
     degraded = data_quality(health) if not tickers else []
+    if partial_day and not tickers:
+        degraded.append(partial_day)
     if degraded:
         log.warning("הסריקה חלקית: %s. לא נפתחות עסקאות בתיק הנייר, וריצת הגיבוי תנסה שוב.", "; ".join(degraded))
     max_picks = settings.get("scan.max_picks")
@@ -711,16 +757,22 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
 
     # 6. journal, paper trading, learning ---------------------------------------
     learning, paper, review, tg_feed = {}, {"n": 0}, None, None
+    pick_mode = "model" if model_mode else f"rule:{rule['key']}" if rule_mode else "score"
     if not tickers:
-        journal.record_run(today, ctx.regime, results, len(picks))
+        voided = journal.void_partial_runs()
+        if voided:
+            log.warning("סריקות שבורות (מעט מניות) נמחקו מהיומן: %s", ", ".join(voided))
+        if not demo and journal.missing_modes():
+            journal.fill_modes(past_modes(settings.root / "docs" / "data" / "history"))
+        journal.record_run(run_day, ctx.regime, results, len(picks))
         if tg_on:
             try:   # the log of what was taken from Telegram (the app's Telegram screen)
                 tg_feed = tgwatch.record(journal, tg_sum, tg_found)
             except Exception as e:  # noqa: BLE001
                 log.warning("שמירת יומן הטלגרם נכשלה: %s", e)
         try:
-            selfreview.record(journal, today, t_last.date(), results, ctx, model,
-                              float(settings.get("train.cost_pct") or 0.2) / 100, plan)
+            selfreview.record(journal, run_day, t_last.date(), results, ctx, model,
+                              float(settings.get("train.cost_pct") or 0.2) / 100, plan, pick_mode)
         except Exception as e:  # noqa: BLE001 - the scan itself must not fail because of the review
             log.warning("שמירת התחזיות לביקורת העצמית נכשלה: %s", e)
         n_eval = journal.evaluate(panel, today)
@@ -729,12 +781,18 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         if settings.get("paper.enabled"):
             if not degraded:   # partial data: no new positions until a full scan
                 journal.paper_open(picks, today, settings.get("paper.max_open_positions"), bar_date=t_last.date(),
-                                   max_new=int(settings.get("paper.max_new_per_day") or 0), plan=plan)
+                                   max_new=int(settings.get("paper.max_new_per_day") or 0), plan=plan,
+                                   mode=pick_mode)
             journal.paper_update(panel, today, settings.get("paper"), settings.get("risk.atr_stop_multiple"),
                                  settings.get("risk.target_r") if settings.get("paper.take_profit") else None,
                                  default_plan=base_plan(settings))
             paper = journal.paper_summary(spy, settings.get("risk.target_r") if settings.get("paper.take_profit") else None,
                                           default_plan=base_plan(settings))
+            try:
+                paper["account"] = journal.paper_account(panel, float(settings.get("risk.account_size") or 50000),
+                                                         float(settings.get("train.cost_pct") or 0.2) / 100)
+            except Exception as e:  # noqa: BLE001
+                log.warning("חישוב חשבון הנייר נכשל: %s", e)
         try:
             review = selfreview.run(journal, panel, feats, today, settings, model)
             log.info("ביקורת עצמית: %d מניות נבדקו אחרי חודש, %d לקחים פעילים", (review.get("counts") or {}).get("graded", 0),
@@ -745,7 +803,8 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             learning = journal.learn(list(SIGNAL_LABELS), settings.get("learning"),
                                      skip=set((review or {}).get("factors") or {}))
     journal.close()
-    return {"date": today, "ctx": ctx, "results": results, "picks": picks, "weights": weights, "factors": factors,
+    return {"date": run_day, "bar_date": t_last.date(), "session": session, "ctx": ctx, "results": results,
+            "picks": picks, "weights": weights, "factors": factors,
             "health": health, "review": review, "degraded": degraded, "plan": plan,
             "telegram": tg_sum, "telegram_feed": tg_feed,
             "pick_mode": "model" if model_mode else "rule" if rule_mode else "score",

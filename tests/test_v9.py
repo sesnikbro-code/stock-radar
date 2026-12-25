@@ -1,0 +1,190 @@
+"""Version 9: the market clock, only finished trading days, broken scans out of the journal, the paper account as a
+real account, results of each way of choosing, quiet hours."""
+import json
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "ci"))
+
+from radar import usmarket as M  # noqa: E402
+from radar.alerts import quiet_now  # noqa: E402
+from radar.dataguard import finished_days, missing_last_day  # noqa: E402
+from radar.journal import Journal  # noqa: E402
+
+utc = lambda s: datetime.fromisoformat(s).replace(tzinfo=timezone.utc)  # noqa: E731
+
+
+def panel(days, names=("SPY", "AAA", "BBB"), last_missing=()):
+    idx = pd.bdate_range(end=days, periods=60) if isinstance(days, str) else days
+    rng = np.random.default_rng(3)
+    c = pd.DataFrame({n: 50 * np.exp(np.cumsum(rng.normal(0.0005, 0.01, len(idx)))) for n in names}, index=idx)
+    p = {"Close": c, "Open": c * 0.999, "High": c * 1.01, "Low": c * 0.99, "Volume": c * 0 + 1e6}
+    for n in last_missing:
+        for f in p:
+            p[f].loc[idx[-1], n] = np.nan
+    return p
+
+
+class TestMarketClock(unittest.TestCase):
+    def test_holidays_and_early_closes(self):
+        self.assertIn(date(2026, 4, 3), M.holidays(2026))       # Good Friday
+        self.assertIn(date(2026, 7, 3), M.holidays(2026))       # July 4th on a Saturday
+        self.assertNotIn(date(2021, 12, 31), M.holidays(2021))  # New Year's Day on a Saturday is not moved
+        self.assertFalse(M.is_trading_day(date(2026, 12, 25)))
+        self.assertEqual(M.close_at(date(2026, 12, 24)).hour, 13)
+        self.assertEqual(M.close_at(date(2026, 11, 27)).hour, 13)
+
+    def test_last_session(self):
+        for now, want in (("2026-12-25T02:00", "2026-12-24"), ("2026-12-24T18:10", "2026-12-23"), ("2026-12-24T18:25", "2026-12-24"),
+                          ("2026-12-08T15:12", "2026-12-07"),   # the market was open: the day before counts
+                          ("2026-12-28T10:00", "2026-12-24"), ("2026-07-01T20:25", "2026-07-01"), ("2026-03-08T12:00", "2026-03-06")):
+            self.assertEqual(M.last_session(utc(now)).isoformat(), want, now)
+        self.assertTrue(M.is_open(utc("2026-12-08T15:12")))
+        self.assertFalse(M.is_open(utc("2026-12-24T18:10")))
+
+    def test_same_clock_in_the_app(self):
+        js = (ROOT / "docs" / "app.js").read_text(encoding="utf-8")
+        for needed in ("function closingBell", "function lastClose", "function easter"):
+            self.assertIn(needed, js)
+
+
+class TestFinishedDays(unittest.TestCase):
+    def test_an_open_day_is_dropped(self):
+        p = panel("2026-12-08")
+        q, info = finished_days(p, "2026-12-07")
+        self.assertEqual(info["bar_date"], "2026-12-07")
+        self.assertEqual(info["unfinished"], 1)
+        self.assertEqual(len(q["Volume"]), 59)
+
+    def test_a_day_that_arrived_for_few_stocks_is_dropped(self):
+        names = ["SPY"] + [f"S{i}" for i in range(40)]
+        p = panel("2026-12-22", names, last_missing=names[7:])
+        q, info = finished_days(p, "2026-12-22")
+        self.assertEqual(info["bar_date"], "2026-12-21")
+        self.assertEqual(info["missing"], 1)
+        p = panel("2026-12-22", names, last_missing=names[-3:])
+        self.assertEqual(finished_days(p, "2026-12-22")[1]["bar_date"], "2026-12-22")
+
+    def test_who_misses_the_last_day(self):
+        p = panel("2026-12-22", last_missing=("BBB",))
+        self.assertEqual(missing_last_day(p, "2026-12-22"), ["BBB"])
+        self.assertEqual(missing_last_day(p, "2026-12-23"), ["SPY", "AAA"])     # the day is not there at all
+
+
+class TestNeedScan(unittest.TestCase):
+    def test_once_per_trading_day(self):
+        import need_scan
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "data").mkdir(parents=True)
+            f = root / "docs" / "data" / "latest.json"
+            old, need_scan.ROOT = need_scan.ROOT, root
+            try:
+                self.assertEqual(need_scan.main(utc("2026-12-25T02:00")), "yes")            # nothing yet
+                f.write_text(json.dumps({"date": "2026-12-24", "spark_dates": ["2026-12-22", "2026-12-23"]}))
+                self.assertEqual(need_scan.main(utc("2026-12-24T17:00")), "no")
+                self.assertEqual(need_scan.main(utc("2026-12-25T02:00")), "yes")
+                f.write_text(json.dumps({"bar_date": "2026-12-24"}))
+                self.assertEqual(need_scan.main(utc("2026-12-28T12:00")), "no")
+                f.write_text(json.dumps({"bar_date": "2026-12-24", "degraded": ["x"]}))
+                self.assertEqual(need_scan.main(utc("2026-12-28T12:00")), "yes")
+            finally:
+                need_scan.ROOT = old
+
+
+class TestJournal(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.j = Journal(Path(self.d.name) / "j.sqlite")
+
+    def tearDown(self):
+        self.j.close()
+        self.d.cleanup()
+
+    def add_run(self, day, n, pick="AAA"):
+        c = self.j.conn
+        c.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (day, 0, "", n, 1))
+        c.execute("INSERT INTO candidates (run_date, ticker, price, pick) VALUES (?,?,10,1)", (day, pick))
+        bar = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+        c.execute("INSERT INTO predictions (run_date, ticker, bar_date, pick) VALUES (?,?,?,1)", (day, pick, bar))
+
+    def test_broken_scans_are_removed_with_their_trades(self):
+        for k in range(1, 12):
+            self.add_run(f"2026-12-{k:02d}", 110)
+        self.add_run("2026-12-16", 20, "MBWM")
+        self.j.conn.execute("INSERT INTO paper (ticker, entry_date, entry_price, shares, status) VALUES ('MBWM','2026-12-16',50,10,'open')")
+        self.j.conn.execute("INSERT INTO paper (ticker, entry_date, entry_price, shares, status) VALUES ('AAA','2026-12-02',10,10,'open')")
+        self.assertEqual(self.j.void_partial_runs(), ["2026-12-16"])
+        self.assertEqual([r[0] for r in self.j.conn.execute("SELECT ticker FROM paper")], ["AAA"])
+        self.assertEqual(self.j.conn.execute("SELECT COUNT(*) FROM predictions WHERE run_date='2026-12-16'").fetchone()[0], 0)
+        self.assertEqual(self.j.void_partial_runs(), [])        # nothing to do the second time
+
+    def test_modes_of_old_days(self):
+        self.add_run("2026-10-30", 110)
+        self.add_run("2026-12-02", 110)
+        self.assertTrue(self.j.missing_modes())
+        self.j.fill_modes({"2026-12-02": "rule:calm_momentum"})
+        self.assertEqual([r[0] for r in self.j.conn.execute("SELECT mode FROM predictions ORDER BY run_date")], ["score", "rule:calm_momentum"])
+        self.assertFalse(self.j.missing_modes())
+
+    def test_second_scan_of_a_day_buys_no_second_round(self):
+        pick = lambda t: {"ticker": t, "price": 10.0, "atr": 0.5, "plan": {"stop": 9.0, "shares": 5}}  # noqa: E731
+        day, bar = date(2026, 12, 23), date(2026, 12, 22)
+        self.assertEqual(self.j.paper_open([pick(t) for t in "ABCDE"], day, 20, bar_date=bar, max_new=3), 3)
+        self.assertEqual(self.j.paper_open([pick(t) for t in "FGHIJ"], day, 20, bar_date=bar, max_new=3), 0)
+        self.assertEqual(self.j.paper_open([pick(t) for t in "FGHIJ"], day, 20, bar_date=date(2026, 12, 23), max_new=3), 3)
+
+    def test_the_account_never_buys_with_money_it_does_not_have(self):
+        idx = pd.bdate_range("2026-11-02", periods=30)
+        c = pd.DataFrame({"SPY": np.linspace(100, 110, 30), "AAA": np.linspace(10, 20, 30), "BBB": np.full(30, 10.0)}, index=idx)
+        p = {"Close": c}
+        ins = "INSERT INTO paper (ticker, entry_date, entry_price, shares, status, exit_date, exit_price, last_price) VALUES (?,?,?,?,?,?,?,?)"
+        d = lambda i: idx[i].date().isoformat()  # noqa: E731
+        self.j.conn.execute(ins, ("AAA", d(1), float(c["AAA"].iloc[1]), 600, "closed", d(20), float(c["AAA"].iloc[20]), None))
+        self.j.conn.execute(ins, ("BBB", d(2), 10.0, 900, "open", None, None, 10.0))     # wants 9,000, only ~3,800 is left
+        a = self.j.paper_account(p, 10000, cost=0.0)
+        self.assertEqual(a["smaller"], 1)
+        self.assertGreater(a["ret"], 0.3)
+        self.assertAlmostEqual(a["curve"][0], 10000)
+        self.assertAlmostEqual(a["spy"][0], 10000)
+        gain = 600 * (c["AAA"].iloc[20] - c["AAA"].iloc[1])
+        self.assertAlmostEqual(a["value"], 10000 + gain, delta=1)
+        self.assertGreaterEqual(a["cash"], 0)
+        self.assertEqual(len(a["dates"]), len(a["curve"]))
+
+
+class TestByMethod(unittest.TestCase):
+    def test_methods_are_not_mixed(self):
+        from radar.review import by_method, method_name
+
+        n = 6
+        df = pd.DataFrame({"mode": ["score"] * n + ["rule:calm_momentum"] * n, "run_date": ["2026-10-10"] * n + ["2026-12-02"] * n,
+                           "ret21": [0.05, -0.02, 0.03, 0.01, -0.04, 0.02] + [np.nan] * n, "spy21": [0.01] * n + [np.nan] * n,
+                           "rx21": [0.0] * n + [np.nan] * n, "ret": [0.05] * n + [-0.01] * n, "spy": [0.01] * (2 * n),
+                           "status": ["closed"] * n + ["open"] * n, "kind": [1, -1, 1, 0, -1, 1] + [0] * n})
+        out = by_method(df)
+        self.assertEqual([x["key"] for x in out], ["rule:calm_momentum", "score"])       # the newest first
+        self.assertEqual(out[0]["graded"], 0)
+        self.assertIsNone(out[0]["beat21"])
+        self.assertAlmostEqual(out[1]["beat21"], 3 / 6)
+        self.assertEqual((out[1]["target"], out[1]["stop"]), (3, 2))
+        self.assertIn("מומנטום רגוע", method_name("rule:calm_momentum"))
+
+
+class TestQuietHours(unittest.TestCase):
+    def test_night_and_weekend(self):
+        self.assertTrue(quiet_now(utc("2026-12-28T22:10")))      # midnight in Israel
+        self.assertTrue(quiet_now(utc("2026-12-26T09:00")))      # Saturday
+        self.assertFalse(quiet_now(utc("2026-12-28T08:00")))
+
+
+if __name__ == "__main__":
+    unittest.main()

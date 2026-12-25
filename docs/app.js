@@ -1,5 +1,6 @@
 /* רדאר מניות – phone app. Plain JavaScript, no build step. Reads the JSON files that the daily cloud
-   run writes to ./data and can start cloud runs through the GitHub API with the user's own token. */
+   run writes to ./data and can start cloud runs through the GitHub API with the user's own token.
+   Parts: scope.js (the radar picture), train.js (practice and lessons), app.js (everything else). */
 'use strict';
 (function () {
   const EMBED = window.__RADAR_EMBED__ || null;      // single-file preview: data is embedded, no network
@@ -81,17 +82,34 @@
     learn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3z"/><path d="M12 7.5v3l1.8 1.2"/></svg>',
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.8c0 1.6-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>',
   };
-  const APP_VERSION = 8;  // shown once: what is new in this version
-  const SYSTEM_VERSION = '8.16';  // shown at the top; the scan data carries the version of the code that made it
-  const RADAR_MARK = '<svg class="radar-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" style="fill:var(--accent-soft)"/><circle cx="16" cy="16" r="14" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/><circle cx="16" cy="16" r="8.5" fill="none" style="stroke:var(--accent)" stroke-width="1" opacity=".55"/><path d="M16 16L16 2A14 14 0 0 1 28.1 9z" style="fill:var(--accent)" opacity=".35"/><path d="M16 16L28.1 9" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round"/><circle cx="21.5" cy="11.5" r="2" style="fill:var(--good)"/></svg>';
+  Object.assign(ICON, {
+    radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="12" r="4.6"/><path d="M12 12l6.4-6.6"/><path d="M6.2 8.6a7 7 0 0 1 2-2.4" stroke-width="2.4"/><path d="M15.6 16.4a6 6 0 0 1-2 1.1" stroke-width="2.4"/></svg>',
+    train: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M7 14l3.2-3.6 2.6 2L16 8"/><path d="M16 8h0M18 3.5v5M15.5 6h5" stroke-width="1.9"/></svg>',
+    results: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.6" fill="currentColor" stroke="none"/><path d="M6.4 11.5l1 .8M12 8.2v1.3"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="6.4" height="17" rx="1.4"/><rect x="13.6" y="3.5" width="6.4" height="17" rx="1.4"/><path d="M7.2 7v4M16.8 13v4" stroke-width="2.6"/></svg>',
+    tests: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 12l2 2 4-4.4M9 17.5h6"/></svg>',
+    telegram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 4.5L3.5 11l5.3 2.1L18 7l-7 7.4 6.2 4.6z"/><path d="M8.8 13.1V19l2.9-3"/></svg>',
+    history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 12a8.4 8.4 0 1 0 2.7-6.1L3.6 8.4"/><path d="M3.6 4v4.4H8M12 7.5V12l3 2"/></svg>',
+  });
+  const APP_VERSION = 9;  // shown once: what is new in this version
+  const SYSTEM_VERSION = '9.0';  // shown at the top; the scan data carries the version of the code that made it
+  const RADAR_MARK = '<svg class="radar-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14.6" fill="#0b2f3f" stroke="#86d4eb" stroke-width="1.3"/><circle cx="16" cy="16" r="8.6" fill="none" stroke="#6fbed6" stroke-width=".9" opacity=".6"/><path d="M16 16L16 1.6A14.4 14.4 0 0 1 28.5 8.8z" fill="#46cfe8" opacity=".3"/><path d="M16 16L28.5 8.8" stroke="#a8effc" stroke-width="1.5" stroke-linecap="round"/><path d="M8.3 11.6A9 9 0 0 1 11.4 8.3" fill="none" stroke="#ffc44d" stroke-width="2.6" stroke-linecap="round"/><path d="M20.8 23.2A8.6 8.6 0 0 1 17.6 24.5" fill="none" stroke="#ffc44d" stroke-width="2.6" stroke-linecap="round"/></svg>';
 
   // ------------------------------------------------------------------ state
   const state = {
-    tab: 'today', data: null, demo: false, status: null, index: null, viewing: null, loading: true,
+    tab: 'radar', data: null, demo: false, status: null, index: null, viewing: null, loading: true,
     backtest: undefined, model: undefined, review: undefined, pmAll: false, pmShow: 'all', tickers: undefined,
-    view: store.get('view', 'simple'),   // simple = only the picks, the four things that matter and radar vs. the S&P 500 search: '', searchMsg: null, job: store.get('job'),
-    installEvt: null, sheet: null, savedInfo: {}, unsaveAsk: null, noteDraft: {}, noteStance: {}, noteAsk: null,
+    sel: null, swept: false,          // the echo marked on the scope; the beam runs once per scan
+    search: '', searchMsg: null, job: store.get('job'),
+    installEvt: null, sheet: null, savedInfo: {}, unsaveAsk: null, noteDraft: {}, noteStance: {}, noteAsk: null, tradeAsk: null,
   };
+  const THEMES = [['auto', 'כמו הטלפון'], ['light', 'בהיר'], ['dark', 'כהה']];
+  function applyTheme() {
+    const t = store.get('theme', 'auto');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+  applyTheme();
 
   async function getJSON(path) {
     if (PREVIEW) return EMBED[path] ? JSON.parse(JSON.stringify(EMBED[path])) : null;
@@ -109,12 +127,8 @@
     if (latest) { state.data = latest; state.demo = false; state.index = await getJSON('index.json'); }
     else if (PREVIEW) { state.data = await getJSON('demo/latest.json'); state.demo = !!state.data; state.index = null; }
     else { state.data = null; state.demo = false; state.index = null; }  // the real app never shows demo data
-    state.viewing = null;
-    state.backtest = undefined;
-    state.model = undefined;
-    state.review = undefined;
-    state.tickers = undefined;
-    state.tg = undefined;
+    state.viewing = null; state.sel = null; state.swept = false;
+    state.backtest = undefined; state.model = undefined; state.review = undefined; state.tickers = undefined; state.tg = undefined;
     state.savedInfo = {};
     state.loading = false;
     render();
@@ -123,13 +137,6 @@
   }
 
   // ------------------------------------------------------------------ small components
-  function ring(v, color, cap, big) {
-    const r = 24, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, v || 0)) / 100;
-    return `<div class="ring${big ? ' big' : ''}" role="img" aria-label="${esc(cap)} ${Math.round(v)} מתוך 100">
-      <svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="${r}" fill="none" style="stroke:var(--surface-2)" stroke-width="6"/>
-      <circle cx="29" cy="29" r="${r}" fill="none" style="stroke:${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
-      <span class="val">${Math.round(v)}</span>${cap ? `<span class="cap">${esc(cap)}</span>` : ''}</div>`;
-  }
   function divRow(label, v, valText, note) {
     const w = Math.min(50, Math.abs(v) * 50);
     const pos = v >= 0;
@@ -183,13 +190,13 @@
     if (axes) {
       niceTicks(lo, hi, cfg.yTicks || 3).forEach((t) => {
         const y = Y(t).toFixed(1);
-        s += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" style="stroke:var(--line)" stroke-width="1"/>`;
-        s += `<text x="${W - padR + 6}" y="${(+y + 4).toFixed(1)}" font-size="11" style="fill:var(--muted)" font-family="IBM Plex Mono, ui-monospace, monospace">${esc(cfg.fmtY ? cfg.fmtY(t) : t)}</text>`;
+        s += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" style="stroke:${cfg.glass ? 'var(--glass-line)' : 'var(--line)'}" stroke-width="1"/>`;
+        s += `<text x="${W - padR + 6}" y="${(+y + 4).toFixed(1)}" font-size="11" style="fill:${cfg.glass ? 'var(--glass-muted)' : 'var(--muted)'};font-family:var(--font-data)">${esc(cfg.fmtY ? cfg.fmtY(t) : t)}</text>`;
       });
       const idx = [0, Math.round((n - 1) / 2), n - 1];
       idx.forEach((i, k) => {
         const anchor = k === 0 ? 'start' : k === 2 ? 'end' : 'middle';
-        s += `<text x="${X(i).toFixed(1)}" y="${H - 6}" font-size="11" text-anchor="${anchor}" style="fill:var(--muted)" font-family="IBM Plex Mono, ui-monospace, monospace">${esc(cfg.fmtX ? cfg.fmtX(i) : i)}</text>`;
+        s += `<text x="${X(i).toFixed(1)}" y="${H - 6}" font-size="11" text-anchor="${anchor}" style="fill:${cfg.glass ? 'var(--glass-muted)' : 'var(--muted)'};font-family:var(--font-data)">${esc(cfg.fmtX ? cfg.fmtX(i) : i)}</text>`;
       });
     }
     (cfg.refs || []).forEach((r) => {
@@ -213,7 +220,7 @@
       }
       s += `<path d="${d}" fill="none" style="stroke:${ser.color}" stroke-width="${ser.width || 2}" stroke-linejoin="round" stroke-linecap="round"${ser.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
       if (ser.dot !== false) {
-        s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(ser.v[last]).toFixed(1)}" r="${axes ? 4 : 3}" style="fill:${ser.color};stroke:var(--surface)" stroke-width="2"/>`;
+        s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(ser.v[last]).toFixed(1)}" r="${axes ? 4 : 3}" style="fill:${ser.color};stroke:${cfg.glass ? 'var(--glass)' : 'var(--surface)'}" stroke-width="2"/>`;
       }
     });
     if (cfg.tip) {
@@ -239,7 +246,7 @@
         else dots[k].style.display = 'none';
       });
       cross.style.display = '';
-      tip.innerHTML = `<span>${esc(cfg.fmtX ? cfg.fmtX(i, true) : i)}</span> · ${parts.join(' · ')}`;
+      tip.innerHTML = `<span>${esc(cfg.fmtX ? cfg.fmtX(i, true) : i)}</span>, ${parts.join(', ')}`;
       tip.hidden = false;
       const tw = tip.offsetWidth;
       tip.style.left = Math.max(0, Math.min(W - tw, x - tw / 2)) + 'px';
@@ -253,61 +260,162 @@
   function drawCharts(root) {
     (root || document).querySelectorAll('[data-chart]').forEach((el) => {
       const cfg = charts.get(el.dataset.chart);
-      if (cfg) drawLine(el, cfg);
+      if (cfg) (cfg.trade ? drawTrade : drawLine)(el, cfg);
     });
   }
   let resizeT;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => drawCharts(), 150); });
 
-  // the scan runs Tuesday to Saturday mornings (UTC, after each US trading day); later than 11:00 UTC
-  // (14:00 in Israel) the scan of that morning should exist, including GitHub's usual delays and backup times
-  function expectedScanDate() {
-    const now = new Date();
-    let d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    if (now.getUTCHours() < 11) d = new Date(d.getTime() - 864e5);
-    for (let i = 0; i < 7 && !(d.getUTCDay() >= 2 && d.getUTCDay() <= 6); i++) d = new Date(d.getTime() - 864e5);
-    return d.toISOString().slice(0, 10);
+
+  // ------------------------------------------------------------------ the chart of one trade (on the glass)
+  // Left: what the price did. Right of "now": the plan - green up to the target, red down to the stop, for as long as the
+  // plan lasts. In practice the real path is drawn into that window after the choice (cfg.future).
+  function drawTrade(el, cfg) {
+    const W = Math.max(220, Math.floor(el.clientWidth)), H = cfg.height || 250;
+    const past = (cfg.past || []).map((v) => (isNum(v) ? v : null)), n = past.length;
+    const vals = past.filter(isNum);
+    if (vals.length < 3) { el.innerHTML = '<div class="muted small" style="padding:40px 14px;text-align:center">אין מספיק מחירים לגרף</div>'; return; }
+    const entry = isNum(cfg.entry) ? cfg.entry : vals[vals.length - 1];
+    const has = isNum(cfg.stop), zone = has ? (cfg.wide ? 0.42 : 0.27) : 0;
+    const padT = 14, padB = 24, padL = 8, x1 = Math.round(W * (1 - zone)) - (has ? 0 : 44), x2 = W - (has ? 8 : 44);
+    const all = vals.concat([entry, cfg.stop, cfg.target].filter(isNum), (cfg.future || []).filter(isNum));
+    let lo = Math.min(...all), hi = Math.max(...all);
+    const pad = (hi - lo) * 0.06 || hi * 0.02; lo = Math.max(0, lo - pad); hi += pad;
+    const X = (i) => padL + (i * (x1 - padL)) / Math.max(1, n - 1);
+    const Y = (v) => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
+    const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.size || 11.5}" text-anchor="${o.a || 'start'}" style="fill:${o.fill || 'var(--glass-muted)'};font-family:var(--font-data);paint-order:stroke;stroke:rgba(4,22,31,.75);stroke-width:3px${o.b ? ';font-weight:700' : ''}"${o.dir ? ' direction="rtl"' : ''}>${s}</text>`;
+    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cfg.label || 'גרף העסקה')}">
+      <defs><linearGradient id="ta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46cfe8" stop-opacity=".26"/><stop offset="1" stop-color="#46cfe8" stop-opacity="0"/></linearGradient></defs>`;
+    niceTicks(lo, hi, 4).forEach((t) => {
+      const y = Y(t).toFixed(1);
+      s += `<line x1="${padL}" x2="${has ? x1 : x2}" y1="${y}" y2="${y}" style="stroke:var(--glass-line)" stroke-width="1"/>`;
+      s += T(has ? padL : W - 4, +y - 4, esc(cfg.fmtY ? cfg.fmtY(t) : t), { size: 10.5, a: has ? 'start' : 'end' });
+    });
+    if (has) {
+      const ye = Y(entry), yt = isNum(cfg.target) ? Y(cfg.target) : padT, ys = Y(cfg.stop);
+      s += `<rect x="${x1}" y="${yt.toFixed(1)}" width="${x2 - x1}" height="${Math.max(0, ye - yt).toFixed(1)}" fill="#4fd39a" opacity=".2"/>
+        <rect x="${x1}" y="${ye.toFixed(1)}" width="${x2 - x1}" height="${Math.max(0, ys - ye).toFixed(1)}" fill="#ff8675" opacity=".26"/>
+        ${isNum(cfg.target) ? `<line x1="${x1}" x2="${x2}" y1="${yt.toFixed(1)}" y2="${yt.toFixed(1)}" stroke="#4fd39a" stroke-width="2"/>` : ''}
+        <line x1="${x1}" x2="${x2}" y1="${ys.toFixed(1)}" y2="${ys.toFixed(1)}" stroke="#ff8675" stroke-width="2"/>
+        <line x1="${padL}" x2="${x2}" y1="${ye.toFixed(1)}" y2="${ye.toFixed(1)}" stroke="#e6f3f7" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
+    }
+    const pathOf = (a, fx) => { let d = '', on = false; a.forEach((v, i) => { if (!isNum(v)) { on = false; return; } d += `${on ? 'L' : 'M'}${fx(i).toFixed(1)},${Y(v).toFixed(1)}`; on = true; }); return d; };
+    const d = pathOf(past, X), lastI = n - 1;
+    s += `<path d="${d}L${X(lastI).toFixed(1)},${H - padB}L${X(0).toFixed(1)},${H - padB}Z" fill="url(#ta)"/>`;
+    s += `<path d="${d}" fill="none" stroke="#46cfe8" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (cfg.future) {
+      const m = cfg.days || cfg.future.length, FX = (i) => x1 + ((i + 1) * (x2 - x1)) / m;
+      const f = [entry].concat(cfg.future), fd = pathOf(f, (i) => FX(i - 1)), end = f.length - 1;
+      s += `<path class="fut" d="${fd}" fill="none" stroke="#ffc44d" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" pathLength="100"/>
+        <circle class="fut-end" cx="${FX(end - 1).toFixed(1)}" cy="${Y(f[end]).toFixed(1)}" r="5.5" fill="#ffc44d" stroke="#04161f" stroke-width="2"/>`;
+    }
+    s += `<circle cx="${X(lastI).toFixed(1)}" cy="${Y(entry).toFixed(1)}" r="5" fill="#e6f3f7" stroke="#04161f" stroke-width="2"/>`;
+    if (has) {
+      const mid = (x1 + x2) / 2, yt = isNum(cfg.target) ? Y(cfg.target) : null, ys = Y(cfg.stop);
+      if (yt != null) s += T(mid, yt + 16, esc(cfg.targetText || ''), { a: 'middle', fill: '#c9f5df', b: true });
+      s += T(mid, Math.min(H - padB - 3, ys + 15), esc(cfg.stopText || ''), { a: 'middle', fill: '#ffd0c8', b: true });
+    }
+    const xl = cfg.xl || [];
+    if (xl[0]) s += T(padL, H - 6, esc(xl[0]), { size: 11 });
+    if (xl[1]) s += T(has ? x1 : x2, H - 6, esc(xl[1]), { size: 11, a: has ? 'middle' : 'end' });
+    if (xl[2] && has) s += T(x2, H - 6, esc(xl[2]), { size: 11, a: 'end' });
+    s += `<g class="cross" style="display:none"><line y1="${padT}" y2="${H - padB}" stroke="#e6f3f7" stroke-width="1" opacity=".6"/><circle r="4.5" fill="#46cfe8" stroke="#04161f" stroke-width="2"/></g></svg>`;
+    el.innerHTML = s + '<div class="tip" hidden></div>';
+    const fut = el.querySelector('.fut'), endDot = el.querySelector('.fut-end');
+    if (fut && cfg.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches && fut.animate) {
+      cfg.animate = false;              // once: turning the phone must not play it again
+      fut.style.strokeDasharray = '100 100';
+      fut.animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: 1500, easing: 'cubic-bezier(.4,0,.5,1)', fill: 'both' });
+      endDot.animate([{ opacity: 0 }, { opacity: 0, offset: 0.92 }, { opacity: 1 }], { duration: 1500, fill: 'both' });
+    }
+    if (!cfg.tip) return;
+    const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), tip = el.querySelector('.tip'), dot = cross.querySelector('circle'), ln = cross.querySelector('line');
+    const show = (ev) => {
+      const rect = svg.getBoundingClientRect();
+      const i = Math.max(0, Math.min(lastI, Math.round(((ev.clientX - rect.left - padL) / (x1 - padL)) * (n - 1))));
+      if (!isNum(past[i])) return;
+      ln.setAttribute('x1', X(i)); ln.setAttribute('x2', X(i)); dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(past[i]));
+      cross.style.display = ''; tip.innerHTML = cfg.tip(i, past[i]); tip.hidden = false;
+      tip.style.left = Math.max(4, Math.min(W - tip.offsetWidth - 4, X(i) - tip.offsetWidth / 2)) + 'px';
+    };
+    const hide = () => { cross.style.display = 'none'; tip.hidden = true; };
+    svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointerleave', hide); svg.addEventListener('pointercancel', hide);
   }
-  const isStale = () => !!(state.data && !state.viewing && !state.demo && !PREVIEW && String(state.data.date) < expectedScanDate());
-  // with a cloud connection, a skipped morning scan is started automatically (at most once every 6 hours)
-  function maybeAutoScan() {
+
+  // ------------------------------------------------------------------ the US market's clock (same rules as radar/usmarket.py)
+  const DAY = 864e5;
+  const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+  const wday = (t) => (new Date(t).getUTCDay() + 6) % 7;       // Monday = 0
+  function nthDay(y, m, w, n) {                                // the n-th given weekday of a month, n = -1: the last one
+    if (n > 0) { const a = Date.UTC(y, m - 1, 1); return a + (((w - wday(a)) % 7 + 7) % 7 + 7 * (n - 1)) * DAY; }
+    const z = Date.UTC(y, m, 1) - DAY; return z - ((wday(z) - w + 7) % 7) * DAY;
+  }
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+    const g = Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, m = (32 + 2 * e + 2 * i - h - k) % 7, n = Math.floor((a + 11 * h + 22 * m) / 451);
+    const q = h + m - 7 * n + 114; return Date.UTC(y, Math.floor(q / 31) - 1, q % 31 + 1);
+  }
+  const holCache = {};
+  function holidays(y) {
+    if (holCache[y]) return holCache[y];
+    const obs = (t) => (wday(t) === 5 ? t - DAY : wday(t) === 6 ? t + DAY : t), ny = Date.UTC(y, 0, 1);
+    const l = [nthDay(y, 1, 0, 3), nthDay(y, 2, 0, 3), easter(y) - 2 * DAY, nthDay(y, 5, 0, -1), obs(Date.UTC(y, 5, 19)), obs(Date.UTC(y, 6, 4)),
+      nthDay(y, 9, 0, 1), nthDay(y, 11, 3, 4), obs(Date.UTC(y, 11, 25))];
+    if (wday(ny) !== 5) l.push(obs(ny));
+    return (holCache[y] = new Set(l.map(isoDay)));
+  }
+  const tradingDay = (t) => wday(t) < 5 && !holidays(new Date(t).getUTCFullYear()).has(isoDay(t));
+  function closingBell(t) {                                    // the real time of that day's closing bell
+    const y = new Date(t).getUTCFullYear(), d = isoDay(t);
+    const early = d === isoDay(nthDay(y, 11, 3, 4) + DAY) || d.slice(5) === '12-24' || d.slice(5) === '07-03';
+    const summer = t >= nthDay(y, 3, 6, 2) && t < nthDay(y, 11, 6, 1);
+    return t + ((early ? 13 : 16) + (summer ? 4 : 5)) * 36e5;
+  }
+  function lastClose(now = Date.now()) {                       // the last finished trading day
+    const n = new Date(now);
+    let t = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
+    for (let i = 0; i < 14; i++, t -= DAY) if (tradingDay(t) && now >= closingBell(t) + 12e5) return { date: isoDay(t), at: closingBell(t) };
+    return { date: '', at: 0 };
+  }
+  // the trading day whose closing prices a scan used
+  const barDate = (d) => String((d && (d.bar_date || (d.spark_dates || []).slice(-1)[0] || d.date)) || '').slice(0, 10);
+  const WEEKDAY = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const dayName = (iso) => { const t = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); return isFinite(t) ? `יום ${WEEKDAY[t.getUTCDay()]}` : ''; };
+  // late = a trading day ended more than 3 hours ago and its scan is not here yet
+  const isStale = () => !!(state.data && !state.viewing && !state.demo && !PREVIEW && barDate(state.data) < lastClose().date && Date.now() - lastClose().at > 3 * 36e5);
+  // with a cloud connection the app starts a late scan by itself (at most once every 6 hours, and never next to a running one)
+  async function maybeAutoScan() {
     if (!isStale() || !cloudReady() || state.job) return;
     if (Date.now() - (store.get('autoScan', 0) || 0) < 6 * 3600e3) return;
     store.set('autoScan', Date.now());
+    try {
+      const repo = ghRepo();
+      const run = await gh(`/repos/${repo.owner}/${repo.repo}/actions/workflows/radar.yml/runs?per_page=6`);
+      if ((run.workflow_runs || []).some((x) => x.status !== 'completed')) return;
+    } catch (e) { return; }
     startRun('scan');
   }
 
-  // ------------------------------------------------------------------ views: today
+  // ------------------------------------------------------------------ messages above the scope: only when something needs attention
   function statusBanners() {
     const out = [];
     const job = state.job;
     if (job) {
-      const what = job.mode === 'ticker' ? `ניתוח ${job.symbols}` : job.mode === 'backtest' ? 'בדיקה לאחור' : job.mode === 'test-alert' ? 'הודעת בדיקה' : job.mode === 'train' ? 'אימון מודל הסיכוי' : job.mode === 'telegram' ? 'משיכה מהטלגרם' : 'סריקה';
-      const st = job.state === 'queued' ? 'ממתינה בתור' : 'רצה עכשיו';
-      out.push(banner('info', `${what} ${st} בענן`, `התחילה ${ago(new Date(job.since).toISOString())}. האפליקציה תתעדכן לבד כשתסתיים.`));
+      const what = { ticker: `ניתוח ${job.symbols}`, backtest: 'בדיקה לאחור', 'test-alert': 'הודעת בדיקה', train: 'אימון מודל הסיכוי', telegram: 'משיכה מהטלגרם' }[job.mode] || 'סריקה';
+      out.push(banner('info', `${what} ${job.state === 'queued' ? 'ממתינה בתור' : 'רצה עכשיו'} בענן`, `התחילה ${ago(new Date(job.since).toISOString())}. האפליקציה תתעדכן לבד כשתסתיים.`));
     }
     const st = state.status;
-    if (st && st.ok === false) {
-      out.push(banner('bad', 'הריצה האחרונה בענן נכשלה', `${st.message || ''} (${ago(st.finished)})`));
-    } else if (st && st.ok && st.mode === 'setup' && (!state.data || daysSince(st.finished) < 0.2)) {
-      out.push(banner('good', state.data ? 'העדכון הותקן' : 'ההתקנה הצליחה', st.message));
-    } else if (st && st.ok && st.mode === 'train' && daysSince(st.finished) < 1) {
-      out.push(banner('good', 'מודל הסיכוי אומן ונבדק', st.message));
-    }
+    if (st && st.ok === false) out.push(banner('bad', 'הריצה האחרונה בענן לא הסתיימה', `${st.message || ''} (${ago(st.finished)})`));
+    else if (st && st.ok && st.mode === 'setup' && (!state.data || daysSince(st.finished) < 0.2)) out.push(banner('good', state.data ? 'העדכון הותקן' : 'ההתקנה הצליחה', st.message));
     const deg = (state.data && state.data.degraded) || [];
-    if (deg.length && !state.demo) {
-      out.push(banner('warn', 'הסריקה חלקית', `${deg.join('. ')}. הבחירות מוצגות, אבל לא נפתחו עסקאות חדשות בתיק הנייר, והמערכת תנסה שוב בריצת הגיבוי של הבוקר.`));
-    }
-    if (state.viewing) {
-      out.push(banner('warn', `מוצגת הסריקה מ־${dmy(state.viewing)}`, '', '<div style="margin-top:6px"><button class="btn small ghost" data-act="today-latest">חזרה לסריקה האחרונה</button></div>'));
-    }
-    if (state.demo) {
-      out.push(banner('info', 'נתוני דמו', PREVIEW
-        ? 'זו תצוגה מקדימה עם מניות בדויות (DMO). אחרי ההתקנה יופיעו כאן מניות אמיתיות מהסריקה היומית.'
-        : 'המניות כאן בדויות. הנתונים האמיתיים יופיעו אחרי שהסריקה הראשונה בענן תסתיים.'));
-    } else if (isStale() && !job) {
-      out.push(banner('warn', 'הסריקה של הבוקר לא רצה', `הסריקה האחרונה מ־${dmy(state.data.date)}. GitHub לפעמים מדלג על הרצות מתוזמנות. ${cloudReady() ? 'אפשר להפעיל אותה עכשיו.' : 'אפשר להפעיל אותה ידנית מההגדרות, אחרי חיבור לענן.'}`,
-        cloudReady() ? '<div style="margin-top:6px"><button class="btn small ghost" data-run="scan">הרץ סריקה עכשיו</button></div>' : ''));
+    if (deg.length && !state.demo) out.push(banner('warn', 'הסריקה חלקית', `${deg.join('. ')}. לא נפתחו עסקאות חדשות בתיק הנייר, והריצה הבאה תשלים את החסר.`));
+    if (state.viewing) out.push(banner('warn', `מוצגת הסריקה מ־${dmy(state.viewing)}`, '', '<div style="margin-top:8px"><button class="btn small ghost" data-act="today-latest">חזרה לסריקה האחרונה</button></div>'));
+    if (state.demo) out.push(banner('info', 'נתוני דמו', 'המניות כאן בדויות (DMO). מניות אמיתיות יופיעו אחרי הסריקה הראשונה בענן.'));
+    else if (isStale() && !job) {
+      out.push(banner('warn', `הסריקה של ${dayName(lastClose().date)} עוד לא הגיעה`, `מוצגת הסגירה של ${dmy(barDate(state.data))}. ${cloudReady() ? 'אפשר להפעיל אותה עכשיו, 20 דקות בערך.' : 'GitHub מפעיל אותה באיחור. היא תופיע לבד.'}`,
+        cloudReady() ? '<div style="margin-top:8px"><button class="btn small ghost" data-run="scan">הפעל סריקה עכשיו</button></div>' : ''));
     }
     return out.join('');
   }
@@ -331,11 +439,11 @@
     const mx = Math.max(0.01, Math.abs(exp), Math.abs(r.exp_base)) * 1.15;
     const w = (Math.max(0, exp) / mx) * 100, bw = (Math.max(0, r.exp_base) / mx) * 100;
     const bf = bandFrac();
-    const where = h && h.band && bf ? `בין ${pct(bf, 1)} המובילות של המודל · ` : isNum(r.model_pct) ? `במקום ה־${pct(1 - r.model_pct, 0)} העליונים בדירוג · ` : '';
+    const where = h && h.band && bf ? `בין ${pct(bf, 1)} המובילות של המודל, ` : isNum(r.model_pct) ? `במקום ה־${pct(1 - r.model_pct, 0)} העליונים בדירוג, ` : '';
     return `<div class="prob ${tone}" role="img" aria-label="תוצאה צפויה לעסקה ${pct(exp, 1, true)} לעומת ${pct(r.exp_base, 1, true)} לכל המניות">
       <div class="prob-top"><span>תוצאה צפויה לעסקה</span><b class="num">${pct(exp, 1, true)}</b></div>
       <div class="prob-track"><i style="width:${w.toFixed(1)}%"></i><span class="base" style="inset-inline-start:${bw.toFixed(1)}%"></span></div>
-      <div class="prob-sub">${where}כל המניות ${pct(r.exp_base, 1, true)}${isNum(r.prob) && r.plan && r.plan.target ? ` · הגיעו ליעד ${pct(r.prob)}` : ''}</div></div>`;
+      <div class="prob-sub">${where}כל המניות ${pct(r.exp_base, 1, true)}${isNum(r.prob) && r.plan && r.plan.target ? `, הגיעו ליעד ${pct(r.prob)}` : ''}</div></div>`;
   }
   // chance (from the tested model) that the stock reaches its target before its stop is hit
   function probLine(r) {
@@ -347,17 +455,13 @@
     const scale = Math.max(0.5, r.prob * 1.2);
     const w = Math.min(100, (r.prob / scale) * 100), bw = Math.min(100, (r.prob_base / scale) * 100);
     const plan = r.plan || {};
-    const levels = !isPctRule(r) && isNum(plan.target_pct) && isNum(plan.stop_pct) ? `יעד ${pct(plan.target_pct, 0, true)} · סטופ ${pct(plan.stop_pct)} · ` : '';
+    const levels = !isPctRule(r) && isNum(plan.target_pct) && isNum(plan.stop_pct) ? `יעד ${pct(plan.target_pct, 0, true)} , סטופ ${pct(plan.stop_pct)}, ` : '';
     return `<div class="prob ${tone}" role="img" aria-label="${esc(probTitle(r))} ${pct(r.prob)} לעומת ממוצע ${pct(r.prob_base)}">
       <div class="prob-top"><span>${esc(probTitle(r))}</span><b>${pct(r.prob)}</b></div>
       <div class="prob-track"><i style="width:${w.toFixed(1)}%"></i><span class="base" style="inset-inline-start:${bw.toFixed(1)}%"></span></div>
-      <div class="prob-sub">${levels}ממוצע ${pct(r.prob_base)}${ratio >= 1.15 ? ` · פי ${ratio.toFixed(1)}` : ratio <= 0.85 ? ' · נמוך מהממוצע' : ' · בערך כמו הממוצע'}</div></div>`;
+      <div class="prob-sub">${levels}ממוצע ${pct(r.prob_base)}${ratio >= 1.15 ? `, פי ${ratio.toFixed(1)}` : ratio <= 0.85 ? ', נמוך מהממוצע' : ', בערך כמו הממוצע'}</div></div>`;
   }
-
-  // ------------------------------------------------------------------ can the list be trusted? (shown first)
-  // proven   = the model passed its out-of-sample test AND the paper portfolio beats the S&P 500 after 20+ closed trades
-  // tested   = the model passed, but the paper record is still short
-  // unproven = no tested edge yet: the list is for checking and paper trading only
+  // ------------------------------------------------------------------ what the method stands on
   const MIN_CLOSED = 20;
   const N = (x) => `<span class="num">${esc(x)}</span>`;   // isolated number / Latin name inside Hebrew text
   const SPX = N('S&P 500');
@@ -400,20 +504,6 @@
     }
     return t;
   }
-  function paperLine(p) {
-    if (!p || !p.n) return 'תיק הנייר עוד ריק. הוא מתחיל לעקוב אחרי הבחירות מהסריקה הבאה.';
-    const closedTxt = `נסגרו ${N(p.closed || 0)} עסקאות, ${N(p.open || 0)} פתוחות.`;
-    return `תיק הנייר: ${N(pct(p.return_on_invested, 1, true))} מאז ${N(dm(p.since))}${isNum(p.spy_ret) ? `, ${SPX} באותה תקופה ${N(pct(p.spy_ret, 1, true))}` : ''}. ${closedTxt}`;
-  }
-  function reviewLine(rb) {
-    if (!rb) return '';
-    if (!rb.graded) {
-      return `ביקורת עצמית: כל המלצה נשמרת ונבדקת אחרי כחודש מול מה שקרה באמת${rb.next_check ? `. הבדיקה הראשונה בסביבות ${N(dm(rb.next_check))}` : ''}.`;
-    }
-    const edge = isNum(rb.edge) ? `, ${N(pct(rb.edge, 1, true))} לבחירה לעומת המניות שלא בחרתי` : '';
-    const drift = rb.drift === 'bad' ? '. המודל מצליח בפועל פחות מבבדיקה, ולכן המשקל שלו הוקטן' : '';
-    return `ביקורת עצמית: ${N(rb.graded)} בחירות כבר נבדקו אחרי חודש${edge}${rb.lessons ? `. ${N(rb.lessons)} לקחים פעילים` : ''}${drift}.`;
-  }
   // gaps in today's data that change how far the list can be trusted
   function dataIssues(d) {
     const out = [];
@@ -432,32 +522,6 @@
     } else if (d.telegram && d.telegram.posts === 0) out.push('ערוצי הטלגרם לא נקראו בסריקה הזו, ולכן האזכורים שם לא מוצגים.');
     return out;
   }
-  function trustCard(d) {
-    if (state.demo) return '';
-    const st = trustState(d);
-    const m = d.model || null;
-    if (m && !isNum(m.spy_ret) && state.model === undefined) loadModel();
-    const rvb = d.review || {};
-    const head = st === 'proven' ? 'יש יתרון בבדיקה ההיסטורית וגם בהמלצות בפועל'
-      : st === 'tested' ? (ruleOn(d) ? 'הכלל שבוחר עבר בדיקה, ההמלצות בפועל עוד נבדקות' : 'המודל עבר בדיקה, ההמלצות בפועל עוד נבדקות')
-        : rvb.drift === 'bad' ? 'המודל מצליח בפועל פחות מבבדיקה' : 'המערכת עוד לא הוכיחה יתרון על המדד';
-    const bottom = st === 'proven' ? 'גם יתרון מוכח לא מבטיח את העסקה הבאה: כל כניסה עם סטופ וכמות לפי החישוב.'
-      : st === 'tested' ? `עדיף לעקוב בתיק הנייר עד ש־${MIN_CLOSED} בחירות לפחות ייבדקו חודש אחרי ההמלצה${rvb.next_check && !rvb.graded ? ` (הבדיקה הראשונה בסביבות ${dm(rvb.next_check)})` : ''}, ורק אז לסמוך על הרשימה.`
-        : 'לכן: רשימה לבדיקה ולתיק נייר, לא לקנייה בכסף אמיתי.';
-    const issues = dataIssues(d);
-    return `<section class="card trust ${st === 'proven' ? 'good' : 'warn'}" aria-label="האם לסמוך על הרשימה">
-      <div class="trust-head"><span class="dot"></span><h3>${esc(head)}</h3></div>
-      <ul class="trust-list"><li>${methodLine(d)}</li><li>${paperLine(d.paper)}</li>${d.review ? `<li>${reviewLine(d.review)}</li>` : ''}${issues.map((x) => `<li class="issue">${esc(x)}</li>`).join('')}</ul>
-      <p class="trust-bottom">${esc(bottom)}</p>
-      <div class="trust-actions"><button class="btn small" data-act="guide">איך קוראים את המסך</button><button class="btn small ghost" data-tab="perf">הבדיקה המלאה</button><button class="btn small ghost" data-tab="learn">מה למדתי</button></div>
-    </section>`;
-  }
-  function whatsNew() {
-    if (state.demo || PREVIEW || !state.data || store.get('seen', 0) >= APP_VERSION) return '';
-    return banner('info', 'חדש: תצוגה פשוטה', 'במסך רק המניות של היום, ובכל אחת ארבעה דברים: פוטנציאל, סיכון, הסיבות והסטופ. למעלה – האם הרדאר מנצח את S&P 500. מאחורי הקלעים המודל שעבר את הבדיקה בוחר את המניות מכל השוק. כל המסכים הקודמים נמצאים ב"תצוגה מלאה" ובהגדרות.',
-      '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="guide">איך קוראים את המסך</button><button class="btn small ghost" data-act="seen">הבנתי</button></div>');
-  }
-
   // ------------------------------------------------------------------ pre-entry checklist
   // Built only from what the scan already knows. Each item: good / bad / unk (not known). Reading the news stays manual.
   function daysUntil(iso, fromIso) {
@@ -523,34 +587,6 @@
     return items;
   }
   const nBad = (n) => (n === 1 ? 'בעיה אחת' : `${n} בעיות`);
-  function checkChip(r, scanDate) {
-    const bad = checklist(r, scanDate).filter((x) => x.st === 'bad').length;
-    return bad ? `<span class="chip bad">בדיקה לפני כניסה: ${nBad(bad)}</span>` : '<span class="chip good">בדיקה לפני כניסה: תקין</span>';
-  }
-  function checklistCard(r, ctx) {
-    const items = checklist(r, ctx.date);
-    const bad = items.filter((x) => x.st === 'bad').length;
-    const unproven = !ctx.demo && trustState(state.data) === 'unproven';
-    let verdict, tone;
-    if (r.exclude) {
-      verdict = `לא לקנייה: ${r.deal ? r.deal.short : r.exclude}.`; tone = 'bad';
-    } else if (unproven) {
-      verdict = `לא לכסף אמיתי כרגע: המערכת עוד לא הוכיחה יתרון על המדד. אפשר לעקוב אחרי המניה בתיק הנייר.${bad ? ` ובמניה עצמה: ${nBad(bad)}.` : ''}`; tone = 'warn';
-    } else if (bad) {
-      verdict = `יש ${nBad(bad)} שצריך לבדוק לפני כל החלטה.`; tone = 'warn';
-    } else {
-      verdict = 'עברה את הבדיקה האוטומטית. נשאר לקרוא את החדשות האחרונות, ולהיכנס רק עם סטופ כפקודה אצל הברוקר.'; tone = 'good';
-    }
-    const mark = { good: ['✓', 'תקין'], bad: ['✗', 'בעיה'], unk: ['?', 'לא ידוע'] };
-    const li = (st, html) => `<li class="${st}"><i aria-hidden="true">${mark[st][0]}</i><span><span class="sr-only">${mark[st][1]}: </span>${html}</span></li>`;
-    const newsBtn = !ctx.demo && /^[A-Z][A-Z0-9.\-]*$/.test(r.ticker)
-      ? `<a class="btn small ghost" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.ticker)}/news" target="_blank" rel="noopener">חדשות אחרונות על ${esc(r.ticker)}</a>` : '';
-    return `<div class="card" id="check"><h3>בדיקה לפני כניסה</h3>
-      <ul class="checks">${unproven && !r.exclude ? li('bad', 'המערכת עוד לא הוכיחה יתרון על המדד (הכרטיס העליון במסך הראשי)') : ''}${items.map((x) => li(x.st, x.html)).join('')}${li('unk', 'בדיקה ידנית: מה קרה בחדשות בשבוע האחרון')}</ul>
-      <div class="verdict ${tone}">${esc(verdict)}</div>
-      ${newsBtn ? `<div class="links" style="margin-top:10px">${newsBtn}</div>` : ''}</div>`;
-  }
-
   // ------------------------------------------------------------------ position size by the user's own account (saved on this phone)
   const SIZING_DEFAULT = { account: 50000, risk: 1, maxPos: 10 };
   function mySizing() {
@@ -585,103 +621,163 @@
     store.set('sizing', z);
     msg.textContent = 'נשמר. הכמויות במסכי המניות מחושבות עכשיו לפי התיק שלך.';
   }
+  // ------------------------------------------------------------------ home: the scope and today's picks
+  const pickKey = (d) => (!d ? null : d.pick_mode === 'rule' && d.method ? `rule:${d.method.key}` : d.pick_mode || null);
+  // one line that shows a whole trade: red = what is lost at the stop, green = what is gained at the target
+  function planBar(pl, entry, last) {
+    if (!pl || !isNum(pl.stop) || !isNum(entry) || pl.stop >= entry) return '';
+    const loss = entry - pl.stop, gain = isNum(pl.target) ? pl.target - entry : loss * 3, all = loss + gain;
+    const at = isNum(last) ? Math.max(0, Math.min(100, ((last - pl.stop) / all) * 100)) : (loss / all) * 100;
+    return `<span class="plan" role="img" aria-label="סטופ ${price(pl.stop)}, ${isNum(pl.target) ? `יעד ${price(pl.target)}` : 'בלי יעד'}">
+      <span class="plan-track"><span class="loss" style="flex:${(loss / all).toFixed(4)}"></span><span class="gain" style="flex:${(gain / all).toFixed(4)}"></span><span class="now" style="left:${at.toFixed(1)}%"></span></span>
+      <span class="plan-lbl"><span>סטופ ${N(price(pl.stop))} <b class="down num">${pct(pl.stop / entry - 1, 0)}</b></span>${isNum(pl.target) ? `<span>יעד ${N(price(pl.target))} <b class="up num">${pct(pl.target / entry - 1, 0, true)}</b></span>` : '<span>בלי יעד, יוצאים לפי הכלל</span>'}</span></span>`;
+  }
+  // the few words that change a decision: risk, a near report, problems in the checklist, my own opinion
+  function pickTags(r, scanDate) {
+    const [rc, rl] = riskLevel(r.risk), dd = daysUntil(r.earnings_date, scanDate), out = [`<span class="t ${rc}">סיכון ${rl}</span>`];
+    if (dd != null && dd >= 0 && dd <= 10) out.push(`<span class="t bad">דוח בעוד ${N(dd)} ימים</span>`);
+    if (r.deal) out.push(`<span class="t bad">${esc(r.deal.short)}</span>`);
+    const bad = checklist(r, scanDate).filter((x) => x.st === 'bad').length - (dd != null && dd >= 0 && dd <= 10 ? 1 : 0) - (r.deal ? 1 : 0);
+    if (bad > 0) out.push(`<span class="t warn">${bad === 1 ? 'דבר אחד לבדוק' : `${N(bad)} דברים לבדוק`}</span>`);
+    if (notesFor(r.ticker).length) out.push('<span class="t">כתבת דעה</span>');
+    return `<span class="tags">${out.join('')}</span>`;
+  }
+  const todayPicks = () => ((state.data && state.data.results) || []).map((r, i) => [r, i]).filter(([r]) => r.pick);
+  function focusCard() {
+    const picks = todayPicks();
+    if (!picks.length) return '';
+    let k = picks.findIndex(([r]) => r.ticker === state.sel);
+    if (k < 0) k = 0;
+    const [r, i] = picks[k];
+    const chg = changeOver(r.closes, 63), con = (r.cons || [])[0];
+    return `<div class="f-head"><div class="grow"><span class="tk">${esc(r.ticker)}</span><div class="f-name"><bdi>${esc(r.name)}</bdi></div></div>
+        <div class="f-price"><b>${price(r.price)}</b><span class="${chg >= 0 ? 'up' : 'down'}">${pct(chg, 0, true)}</span></div>${saveBtn(r)}</div>
+      ${planBar(r.plan, r.price)}
+      <ul class="why">${(r.pros || []).slice(0, 2).map((p) => `<li>${esc(p)}</li>`).join('')}${con ? `<li class="no">${esc(con)}</li>` : ''}</ul>
+      ${pickTags(r, state.data.date)}
+      <div class="f-actions"><button class="btn" data-open="${i}">פתח את ${esc(r.ticker)}</button></div>
+      ${picks.length > 1 ? `<div class="f-nav" aria-hidden="true">${picks.map((_, j) => `<i class="${j === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+  }
+  let scope = null;
+  function selectPick(t, from) {
+    state.sel = t;
+    const el = document.getElementById('focus');
+    if (el) el.innerHTML = focusCard();
+    if (scope && from !== 'scope') scope.select(t);
+  }
+  function stepPick(dir) {
+    const picks = todayPicks();
+    if (picks.length < 2) return;
+    let k = picks.findIndex(([r]) => r.ticker === state.sel);
+    k = ((k < 0 ? 0 : k) + dir + picks.length) % picks.length;
+    selectPick(picks[k][0].ticker);
+  }
+  function mountScope() {
+    if (scope) { scope.stop(); scope = null; }
+    const host = document.getElementById('scope'), d = state.data;
+    if (!host || !d || !window.RadarScope) return;
+    const picks = todayPicks(), n = Math.max(1, picks.length);
+    const items = (d.results || []).map((r) => {
+      const k = picks.findIndex(([x]) => x === r);
+      return { ticker: r.ticker, sector: r.sector, risk: r.risk, upside: r.upside, pick: k >= 0, saved: isSaved(r.ticker), strength: k >= 0 ? 1 - k / n : 0 };
+    });
+    if (!state.sel && picks.length) state.sel = picks[0][0].ticker;
+    const spy = changeOver(d.spy_closes, 1);
+    scope = window.RadarScope.create(host, { items, selected: state.sel, still: state.swept, hub: `S&P 500<b>${isNum(spy) ? pct(spy, 1, true) : ''}</b>`,
+      onSelect: (t) => selectPick(t, 'scope') });
+    state.swept = true;
+  }
+  // a finger moving sideways on the plate goes to the next pick
+  let swipe = null;
+  document.addEventListener('pointerdown', (e) => { swipe = e.target.closest && e.target.closest('#focus') ? { x: e.clientX, y: e.clientY } : null; });
+  document.addEventListener('pointerup', (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+    if (Math.abs(dx) > 46 && Math.abs(dx) > 1.6 * Math.abs(dy)) stepPick(dx > 0 ? 1 : -1);
+  });
 
-  function pickCard(r, i, scanDate) {
-    const chg = changeOver(r.closes, 63);
-    const [rc, rl] = riskLevel(r.risk);
-    const warn = (r.cons || [])[0];
-    return `<article class="card pick" role="button" tabindex="0" data-open="${i}" aria-label="${esc(r.ticker)} ${esc(r.name)}">
-      <div class="pick-head">
-        <div class="pick-id"><span class="tk">${esc(r.ticker)}</span>${saveBtn(r)}<div class="nm">${esc(r.name)}</div>
-          <div class="where">${esc([r.industry, r.country].filter(Boolean).join(' · '))}</div></div>
-        <div style="padding-bottom:14px">${ring(r.upside, 'var(--accent)', 'פוטנציאל')}</div>
-      </div>
-      <div class="spark-row">${chartSlot('spark', { series: [{ v: (r.closes || []).slice(-63), color: 'var(--accent)', area: true }], axes: false, height: 38, label: `מחיר ${r.ticker} בשלושה חודשים` })}
-        <span class="chg ${chg >= 0 ? 'up' : 'down'}">${pct(chg, 0, true)}<span class="muted small" style="font-weight:400"> 3 חודשים</span></span></div>
-      ${(r.pros || []).length ? `<ul class="pick-reasons">${r.pros.slice(0, 2).map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
-      ${warn ? `<div class="pick-warn"><b>שים לב:</b><span>${esc(warn)}</span></div>` : ''}
-      ${probLine(r)}
-      <div class="chips"><span class="chip ${rc}">סיכון <b>${Math.round(r.risk)}</b> · ${rl}</span>
-        <span class="chip">מחיר <b class="num">${price(r.price)}</b></span>
-        ${r.plan && r.plan.stop ? `<span class="chip">סטופ <b class="num">${price(r.plan.stop)}</b></span>` : ''}
-        ${r.plan && r.plan.target ? `<span class="chip">יעד <b class="num">${price(r.plan.target)}</b></span>` : ''}
-        ${r.plan && r.plan.trail_atr ? `<span class="chip">סטופ נגרר <b class="num">${pct(r.plan.trail_pct, 0)}</b> מתחת לשיא</span>` : ''}</div>
-      <div class="chips">${checkChip(r, scanDate)}${r.deal ? `<span class="chip warn">${esc(r.deal.short)}</span>` : ''}</div>
-    </article>`;
+  // ------------------------------------------------------------------ ready for real money? three lamps
+  // The system earns trust only with the method that picks today: 30 of its picks a month later, 55% of them ahead of
+  // the S&P 500, and more profit than the index on average. Older methods don't count for it.
+  const GATE = { n: 30, beat: 0.55 };
+  const currentMethod = (d) => { const l = (state.review && state.review.methods) || []; return l.find((x) => x.key === pickKey(d)) || null; };
+  function gateState(d) {
+    const m = currentMethod(d), n = (m && m.graded) || 0, beat = m && isNum(m.beat21) ? m.beat21 : null;
+    const edge = m && isNum(m.ret21) && isNum(m.spy21) ? m.ret21 - m.spy21 : null;
+    const enough = n >= GATE.n;
+    return { m, n, beat, edge, enough, ok: enough && beat >= GATE.beat && edge > 0 };
+  }
+  function lampsHTML(g) {
+    const lamp = (tone, val, text) => `<div class="lamp ${tone}"><i></i><span><b>${val}</b>${text}</span></div>`;
+    return `<div class="lamps">${lamp(g.enough ? 'good' : g.n ? 'warn' : '', `${g.n}/${GATE.n}`, 'בחירות שעברו חודש')}
+      ${lamp(g.beat === null ? '' : g.beat >= GATE.beat ? (g.enough ? 'good' : 'warn') : g.enough ? 'bad' : 'warn', g.beat === null ? '–' : pct(g.beat), `הקדימו את המדד, צריך ${pct(GATE.beat)}`)}
+      ${lamp(g.edge === null ? '' : g.edge > 0 ? (g.enough ? 'good' : 'warn') : g.enough ? 'bad' : 'warn', g.edge === null ? '–' : pct(g.edge, 1, true), 'מעל המדד בממוצע')}</div>`;
+  }
+  function gateCard(d, link) {
+    if (state.demo) return '';
+    const g = gateState(d);
+    const head = g.ok ? 'השיטה הוכיחה את עצמה' : g.enough ? 'השיטה לא מנצחת את המדד' : 'עוד לא מוכן לכסף אמיתי';
+    const text = g.ok ? 'אפשר להתחיל בסכום קטן, תמיד עם סטופ. שלוש הנורות צריכות להישאר ירוקות.'
+      : g.enough ? 'כל עוד זה המצב, קרן על S&P 500 עדיפה. הרשימה לתרגול בלבד.'
+        : 'עד ששלוש הנורות ירוקות: תרגול ותיק נייר, בלי כסף.';
+    return `<section class="card gate" aria-label="מוכן לכסף אמיתי?"><div class="gate-head"><b>${head}</b>${link ? '<button class="linkish" data-tab="results">הפירוט</button>' : ''}</div>
+      ${state.review === undefined ? '<p class="muted small" style="margin:0">טוען…</p>' : lampsHTML(g)}<p class="small" style="margin:0">${text}</p></section>`;
   }
 
-  function viewToday() {
+  function pickRow(r, i, d) {
+    const chg = changeOver(r.closes, 63);
+    return `<article class="prow" role="button" tabindex="0" data-open="${i}" aria-label="${esc(r.ticker)} ${esc(r.name)}">
+      <span class="prow-id"><span class="tk">${esc(r.ticker)}${isSaved(r.ticker) ? ' <span class="star" aria-label="שמורה">★</span>' : ''}</span><span class="nm"><bdi>${esc(r.name)}</bdi></span>${pickTags(r, d.date)}</span>
+      ${chartSlot('spark', { series: [{ v: (r.closes || []).slice(-63), color: 'var(--accent)', width: 1.8 }], axes: false, height: 40, label: `המחיר של ${r.ticker} ב־3 חודשים` })}
+      <span class="prow-px"><b>${price(r.price)}</b><span class="${chg >= 0 ? 'up' : 'down'}">${pct(chg, 0, true)}</span></span></article>`;
+  }
+  const smallRow = ([r, i], chip) => `<button class="row" data-open="${i}"><span class="grow"><span class="tk">${esc(r.ticker)}</span><span class="nm"><bdi>${esc(r.name)}</bdi></span></span>${chip}</button>`;
+  function whatsNew() {
+    if (state.demo || PREVIEW || !state.data || store.get('seen', 0) >= APP_VERSION) return '';
+    return banner('info', 'גרסה 9: לוח בקרה חדש', 'המכ״ם מראה את כל מה שנסרק: הכיוון הוא הענף, קרוב למרכז = סיכון נמוך. לחיצה על הד פותחת את העסקה. חדש גם: תרגול על מקרים אמיתיים, ושלוש נורות שאומרות מתי אפשר לסמוך על השיטה.',
+      '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="seen">הבנתי</button><button class="btn small ghost" data-act="guide">איך קוראים את המכ״ם</button></div>');
+  }
+  function methodFold(d) {
+    const issues = dataIssues(d);
+    return `<details class="fold"><summary>איך הן נבחרו</summary><div class="fold-in small">
+      <p style="margin:0">${methodLine(d)}</p>
+      <p style="margin:0">מתוך ${N(d.counts ? d.counts.universe : '–')} מניות, ${N(d.counts ? d.counts.screened : '–')} עברו את מסנני המסחר, ${N(d.counts ? d.counts.deep : '–')} נבדקו לעומק. סיכון גבוה, עסקאות רכישה ויותר מ־${N(3)} מאותו ענף נפסלים.</p>
+      ${issues.length ? `<ul class="list cons">${issues.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <div class="s-actions"><button class="btn small ghost" data-act="page" data-p="tests">הבדיקות על ההיסטוריה</button></div></div></details>`;
+  }
+  function viewRadar() {
     const d = state.data;
     if (state.loading) return loader();
-    if (d && state.view === 'simple') return viewTodaySimple(d);
     if (!d) {
       return `<div class="stack">${statusBanners()}<div class="card empty"><div class="loader" style="padding:16px 0"><div class="sweep"></div></div>
         <h3>הסריקה הראשונה עוד לא הסתיימה</h3>
-        <p>המערכת סורקת עכשיו מניות אמיתיות בבורסה האמריקאית: מחירים, קניות מנהלים, אנליסטים, חדשות, מלחמות ומאקרו. בפעם הראשונה זה לוקח 30 עד 60 דקות. אחר כך הסריקה רצה לבד כל בוקר.</p>
-        <p class="small">אם עברו יותר משעתיים ועדיין אין תוצאות, בדוק את לשונית Actions במאגר ב־GitHub.</p></div></div>`;
+        <p>בפעם הראשונה זה לוקח 30 עד 60 דקות. אחר כך הסריקה רצה לבד אחרי כל יום מסחר.</p></div></div>`;
     }
-    const res = d.results || [];
-    const picks = res.map((r, i) => [r, i]).filter(([r]) => r.pick);
+    if (state.review === undefined) loadReview();
+    const res = d.results || [], picks = todayPicks();
     const watch = res.map((r, i) => [r, i]).filter(([r]) => !r.pick && !r.exclude).slice(0, 12);
-    const excluded = res.map((r, i) => [r, i]).filter(([r]) => r.exclude).slice(0, 8);
-    const trusted = trustState(d) !== 'unproven' || state.demo;
-    const m = d.market || {};
-    const mk = m.score > 0.25 ? 'good' : m.score < -0.25 ? 'bad' : '';
-    const hot = (d.themes || []).filter((t) => t.ratio >= 1.25).slice(0, 3);
-    return `<div class="stack">
-      ${statusBanners()}
-      ${whatsNew()}
-      ${tgStrip()}
-      ${trustCard(d)}
-      <div class="strip">
-        <button class="pill ${mk}" data-tab="market"><span class="sw"></span>שוק ${esc(m.label || '')}</button>
-        ${hot.map((t) => `<button class="pill warn" data-tab="market"><span class="sw"></span>${esc(t.he)} · פי ${t.ratio.toFixed(1)}</button>`).join('')}
-      </div>
-      <div class="section-title"><h2>${trusted ? 'המניות שנבחרו' : 'מועמדות לבדיקה'}</h2><span class="muted small">${picks.length} מתוך ${d.counts ? d.counts.deep : res.length} שנבדקו לעומק</span></div>
-      ${ruleOn(d) ? `<p class="muted small" style="margin:-6px 0 0">הכלל "${esc(d.method.label)}" דירג את כל המניות שעברו את מסנני הנזילות. הבחירות הן המובילות שלו${isNum(d.band_frac) ? ` (מתוך ${pct(d.band_frac, 1)} העליונים)` : ''}, אחרי פסילה של סיכון גבוה, עסקאות רכישה ומניות שהתמונה הכללית שלהן שלילית, ועד ${N(3)} מאותו ענף.</p>` : ''}
-      ${d.pick_mode === 'model' ? `<p class="muted small" style="margin:-6px 0 0">המודל דירג את כל המניות שעברו את מסנני הנזילות. הבחירות הן המובילות שלו${isNum(d.band_frac) ? ` (מתוך ${pct(d.band_frac, 1)} העליונים)` : ''} שיש להן גם פוטנציאל ${N(60)} ומעלה, אחרי פסילה של סיכון גבוה ועסקאות רכישה, ועד ${N(3)} מאותו ענף.</p>` : ''}
-      ${picks.length ? picks.map(([r, i]) => pickCard(r, i, d.date)).join('') : '<div class="card empty">אף מניה לא עברה היום את הסינון. זה תקין – לפעמים הדבר הנכון הוא לחכות.</div>'}
-      ${excluded.length ? `<div class="section-title"><h2>סוננו היום</h2><span class="muted small">היו עוברות את הסף, אבל לא מתאימות</span></div>
-      <div class="card rows">${excluded.map(([r, i]) => `<button class="row" data-open="${i}"><span class="score-chip">${Math.round(r.upside)}</span>
-        <span class="grow"><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span></span>
-        <span class="chip bad">${esc(r.exclude)}</span></button>`).join('')}</div>` : ''}
-      ${watch.length ? `<div class="section-title"><h2>קרובות לסף</h2><span class="muted small">לפי ציון הפוטנציאל</span></div>
-      <div class="card rows">${watch.map(([r, i]) => `<button class="row" data-open="${i}"><span class="score-chip">${Math.round(r.upside)}</span>
-        <span class="grow"><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span></span>
-        <span class="chip ${riskLevel(r.risk)[0]}">סיכון ${Math.round(r.risk)}</span></button>`).join('')}</div>` : ''}
-      <p class="muted small" style="text-align:center">סריקה מ־${dmy(d.date)} · נסרקו ${d.counts ? d.counts.universe : '–'} מניות, ${d.counts ? d.counts.screened : '–'} עברו את מסנני הנזילות<br>כלי עזר למחקר, לא ייעוץ השקעות.</p>
-    </div>`;
+    const excluded = res.map((r, i) => [r, i]).filter(([r]) => r.exclude).slice(0, 10);
+    const m = d.market || {}, mk = m.score > 0.25 ? 'good' : m.score < -0.25 ? 'bad' : '';
+    const bn = statusBanners() + whatsNew();
+    return `${bn ? `<div class="stack" style="padding-bottom:14px">${bn}</div>` : ''}
+      <section class="glass bleed" aria-label="המכ״ם של היום">
+        <div class="gl-row"><button class="gl-btn" data-act="days"><span>סגירת ${dayName(barDate(d))} ${N(dm(barDate(d)))}</span></button>
+          <button class="gl-btn" data-act="page" data-p="market"><i class="sdot ${mk}"></i><span>השוק ${esc(String(m.label || '–').replace(/\s*\(.*\)/, ''))}</span></button></div>
+        <div class="scope" id="scope"></div>
+        <div class="scope-key"><span>כיוון: ענף</span><span>קרוב למרכז: סיכון נמוך</span><span>הד ארוך: בחירה חזקה</span></div>
+      </section>
+      <div class="stack" style="padding-top:0">
+        ${picks.length ? `<section class="focus" id="focus" aria-live="polite">${focusCard()}</section>`
+          : '<section class="focus" id="focus"><div class="empty"><h3>אין היום בחירות</h3>אף מניה לא עברה את הסינון. לפעמים הדבר הנכון הוא לחכות.</div></section>'}
+        ${gateCard(d, true)}
+        ${picks.length ? `<div class="section-title"><h2>כל הבחירות</h2><span class="muted small">${N(picks.length)} מתוך ${N(d.counts ? d.counts.deep : res.length)} שנבדקו</span></div>
+        <div class="plist">${picks.map(([r, i]) => pickRow(r, i, d)).join('')}</div>` : ''}
+        <div>${methodFold(d)}
+          ${watch.length ? `<details class="fold"><summary>כמעט נבחרו<span class="note">${N(watch.length)}</span></summary><div class="fold-in"><div class="rows">${watch.map((x) => smallRow(x, `<span class="muted small" style="max-width:46%;text-align:end">${esc(WHY_NOT[String(x[0].why_not || '').split(':')[0]] || `סיכון ${Math.round(x[0].risk)}`)}</span>`)).join('')}</div></div></details>` : ''}
+          ${excluded.length ? `<details class="fold"><summary>נפסלו<span class="note">${N(excluded.length)}</span></summary><div class="fold-in"><div class="rows">${excluded.map((x) => smallRow(x, `<span class="chip bad">${esc(x[0].exclude)}</span>`)).join('')}</div></div></details>` : ''}</div>
+      </div>`;
   }
-
-  // ------------------------------------------------------------------ simple view
-  // The radar answers one question: which stocks have the most signs pointing up today (not: will it rise).
-  // On each card: potential, risk, the reasons in words, and the stop. Above: does the radar beat the S&P 500?
-  function scoreboard(d) {
-    const rv = d.review || {};
-    const p = d.paper || {};
-    const lines = [];
-    let head, tone;
-    const n = rv.graded || 0;
-    if (n > 0 && isNum(rv.pick_ret) && isNum(rv.pick_spy)) {
-      const beat = rv.pick_ret > rv.pick_spy;
-      const clear = beat && rv.verdict === 'good';
-      head = n < MIN_CLOSED ? 'עוד מוקדם לשפוט' : clear ? 'הרדאר מנצח את המדד' : beat ? 'הרדאר לפני המדד, אבל עוד לא בבירור' : 'הרדאר לא מנצח את המדד';
-      tone = n < MIN_CLOSED ? 'warn' : clear ? 'good' : beat ? 'warn' : 'bad';
-      lines.push(`חודש אחרי כל המלצה: הבחירות ${N(pct(rv.pick_ret, 1, true))} בממוצע, ${SPX} באותם ימים ${N(pct(rv.pick_spy, 1, true))} (${N(n)} בחירות${n < MIN_CLOSED ? `, צריך לפחות ${N(MIN_CLOSED)}` : ''}).`);
-    } else {
-      head = 'עוד אין תוצאות להשוואה';
-      tone = 'warn';
-      lines.push(`כל המלצה נבדקת חודש אחרי, מול ${SPX} באותם ימים.${rv.next_check ? ` הבדיקה הראשונה בסביבות ${N(dm(rv.next_check))}.` : ''}`);
-    }
-    if (p.n) lines.push(`תיק הנייר: ${N(pct(p.return_on_invested, 1, true))} מאז ${N(dm(p.since))}${isNum(p.spy_ret) ? `, ${SPX} באותה תקופה ${N(pct(p.spy_ret, 1, true))}` : ''}.`);
-    const bottom = tone === 'good' ? 'גם יתרון מוכח לא מבטיח את העסקה הבאה. תמיד עם סטופ.'
-      : tone === 'bad' ? 'כל עוד זה המצב, אין לרדאר יתרון ועדיף מדד כמו IVV. הרשימה רק לתרגול.'
-        : 'עד אז: רק סכומים קטנים לתרגול, או תיק הנייר.';
-    return `<section class="card trust ${tone === 'good' ? 'good' : 'warn'}" aria-label="הרדאר מול S&P 500">
-      <div class="trust-head"><span class="dot"></span><h3>הרדאר מול ${SPX}: ${esc(head)}</h3></div>
-      <ul class="trust-list">${lines.map((x) => `<li>${x}</li>`).join('')}</ul>
-      <p class="trust-bottom">${esc(bottom)}</p></section>`;
-  }
+  // ------------------------------------------------------------------ Telegram next to a stock
   // public Telegram channels (e.g. ביזנס 10): shown next to the stock, not part of the score
   const tgLabel = (c) => { const t = state.tg || (state.data && state.data.telegram) || {}; return ((t.labels || {})[c]) || c || 'טלגרם'; };
   function tgNames() {   // the channels this scan read, by their Hebrew names
@@ -696,18 +792,18 @@
   }
   function tgChip(r) {
     const x = (r.tg || [])[0];
-    return x ? `<span class="chip">הוזכרה ב${esc(tgLabel(x.c))} · ${whenText(x.d)}</span>` : '';
+    return x ? `<span class="chip">הוזכרה ב${esc(tgLabel(x.c))}, ${whenText(x.d)}</span>` : '';
   }
   function tgCard(r) {
     const list = r.tg || [];
     if (!list.length) {
-      return r.tg_n === 0 ? `<p class="muted small" style="margin:0">לא הוזכרה השבוע בערוצי הטלגרם (${esc(tgNames())}) – עוד לא בכותרות בישראל.</p>` : '';
+      return r.tg_n === 0 ? `<p class="muted small" style="margin:0">לא הוזכרה השבוע בערוצי הטלגרם, כלומר עוד לא בכותרות בישראל.</p>` : '';
     }
     return `<div class="card"><h3>בטלגרם</h3>
       <p class="muted small" style="margin:2px 0 8px">${r.tg_n > list.length ? `${N(r.tg_n)} אזכורים בשבוע האחרון, האחרונים:` : 'אזכורים בשבוע האחרון:'}</p>
       <div class="rows">${list.map((x) => `<a class="row" href="${esc(x.u)}" target="_blank" rel="noopener"><span class="grow"><span class="nm" style="white-space:normal;color:var(--ink)">${esc(x.t)}</span>
-        <span class="nm">${esc(tgLabel(x.c))} · ${x.d ? dmy(x.d) : ''} · ${whenText(x.d)}</span></span></a>`).join('')}</div>
-      <p class="muted small" style="margin:8px 0 0">הערוצים מסכמים בעברית חדשות שכבר פורסמו. אזכור אומר שהמניה כבר בכותרות בישראל – לא שהיא תעלה. הביקורת העצמית בודקת אם מניות שהוזכרו שם הצליחו יותר או פחות.</p></div>`;
+        <span class="nm">${esc(tgLabel(x.c))}, ${x.d ? dmy(x.d) : ''}, ${whenText(x.d)}</span></span></a>`).join('')}</div>
+      <p class="muted small" style="margin:8px 0 0">הערוצים מסכמים בעברית חדשות שכבר פורסמו. אזכור אומר שהמניה כבר בכותרות בישראל, לא שהיא תעלה. הביקורת העצמית בודקת אם מניות שהוזכרו שם הצליחו יותר או פחות.</p></div>`;
   }
   // ---------------------------------------------------------------- versions and the quality meter
   function versionLine() {
@@ -716,47 +812,7 @@
     if (d.version && d.version !== SYSTEM_VERSION) parts.push(`סריקה ${d.version}`);
     const m = d.model;
     if (m && m.trained) parts.push(`מודל ${dm(m.trained)}`);
-    return parts.join(' · ');
-  }
-  // success = the pick did better than the S&P 500 over the month after it was given (21 trading days)
-  function qualityMeter() {
-    if (state.review === undefined) loadReview();
-    const rv = state.review;
-    const sc = rv && rv.score;
-    if (!sc || !sc.n) {
-      return `<div class="card qmeter"><h3>מד ההצלחה</h3><p class="muted small" style="margin:4px 0 0">${rv === undefined || rv === null ? 'טוען…' : 'יופיע אחרי שההמלצות הראשונות יגיעו לחודש.'}</p></div>`;
-    }
-    const beat = isNum(sc.pick_beat) ? sc.pick_beat : null;
-    const main = beat !== null ? beat : sc.pick_win;
-    const ok = Math.round(main * sc.n), bad = sc.n - ok;
-    const tone = main >= 0.55 ? 'good' : main >= 0.45 ? 'warn' : 'bad';
-    const L = 251.33, f = Math.max(0, Math.min(1, main));
-    const fin = rv.final || {};
-    const verdict = { none: 'מוקדם לקבוע', unclear: 'עדיין לא ברור אם זה כישרון או מזל', good: 'יש יתרון מובהק על המניות האחרות', bad: 'הבחירות פחות טובות משאר המניות' }[sc.verdict] || '';
-    const avg = (x) => (isNum(x) ? `<b class="${x >= 0 ? 'up' : 'down'}">${pct(x, 1, true)}</b>` : '–');
-    const bar = (v, cls) => `<span class="qbar"><span class="${cls}" style="width:${Math.round(Math.max(0, Math.min(1, v)) * 100)}%"></span></span>`;
-    return `<div class="card qmeter">
-      <h3>מד ההצלחה של המערכת</h3>
-      <div class="qgauge ${tone}">
-        <svg viewBox="0 0 200 118" role="img" aria-label="${Math.round(main * 100)}% הצלחה">
-          <path d="M20 100 A80 80 0 0 1 180 100" class="trk"/>
-          <path d="M20 100 A80 80 0 0 1 180 100" class="val" style="stroke-dasharray:${(f * L).toFixed(1)} ${L}"/>
-          <line x1="100" y1="12" x2="100" y2="26" class="mid"/>
-          <text x="100" y="86" class="big">${Math.round(main * 100)}%</text>
-          <text x="100" y="108" class="lbl">${beat !== null ? 'הקדימו את S&amp;P 500' : 'ברווח'}</text>
-        </svg>
-      </div>
-      <div class="qlegend"><span class="up">✓ הצליחו: ${N(ok)} (${pct(main, 0)})</span><span class="down">✗ לא הצליחו: ${N(bad)} (${pct(1 - main, 0)})</span></div>
-      <p class="muted small" style="margin:4px 0 10px;text-align:center">${beat !== null ? 'הצלחה = המניה עשתה יותר מ־S&P 500 בחודש שאחרי ההמלצה' : 'הצלחה = המניה הייתה ברווח חודש אחרי ההמלצה'}. הקו באמצע = 50%, כמו הטלת מטבע.</p>
-      <div class="qrows">
-        ${beat !== null && isNum(sc.pick_win) ? `<div class="qrow"><span>ברווח חודש אחרי</span>${bar(sc.pick_win, 'b2')}<b>${pct(sc.pick_win, 0)}</b></div>` : ''}
-        ${fin.n ? `<div class="qrow"><span>הגיעו ליעד (מתוך ${N(fin.n)} שנסגרו)</span>${bar(fin.target / fin.n, 'b3')}<b>${pct(fin.target / fin.n, 0)}</b></div>` : ''}
-        ${fin.n ? `<div class="qrow"><span>נעצרו בסטופ</span>${bar(fin.stop / fin.n, 'b4')}<b>${pct(fin.stop / fin.n, 0)}</b></div>` : ''}
-      </div>
-      <p class="small" style="margin:10px 0 0">תשואה ממוצעת חודש אחרי: הבחירות ${avg(sc.pick_ret)} · S&amp;P 500 ${avg(sc.pick_spy)} · מניות שנבדקו ולא נבחרו ${avg(sc.other_ret)}</p>
-      ${verdict ? `<p class="small" style="margin:6px 0 0"><b>השורה התחתונה:</b> ${esc(verdict)}.</p>` : ''}
-      <p class="muted small" style="margin:6px 0 0">לפי ${N(sc.n)} בחירות שעברו חודש${rv.counts && rv.counts.first ? `, מ־${dmy(rv.counts.first)}` : ''}. מתעדכן בכל סריקה.</p>
-    </div>`;
+    return parts.join(', ');
   }
   // ---------------------------------------------------------------- saved stocks (the star)
   // Kept on this phone until deleted, whatever the radar shows. The list is also sent to the cloud (mode 'saved'),
@@ -796,7 +852,7 @@
       const r = findStock(t) || { ticker: t };
       v.list.unshift({ t, name: r.name || '', at: new Date().toISOString().slice(0, 10), price: isNum(r.price) ? r.price : null,
         snap: r.upside !== undefined ? makeSnap(r, findCtx(t)) : null });
-      toast(`${t} נשמרה בלשונית "שמורות" עד שתמחק אותה`);
+      toast(`${t} נשמרה בלשונית "שמורות"`);
     }
     v.updated = Date.now(); v.dirty = true;
     store.set('saved', v);
@@ -854,7 +910,7 @@
     if (!v.list.length) {
       return `<div class="stack">${head}<div class="card empty"><span class="saved-star big">${ICON.starOn}</span>
         <h3>עוד לא שמרת מניות</h3>
-        <p>לחיצה על הכוכב ${ICON.star.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} ליד מניה – בכרטיס במסך "היום" או בראש המסך של המניה – שומרת אותה כאן. היא נשארת עד שתמחק אותה, גם כשהרדאר לא בוחר או לא מציג אותה.</p></div></div>`;
+        <p>הכוכב ${ICON.star.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} ליד מניה שומר אותה כאן עד שתמחק, גם כשהרדאר לא בוחר בה.</p></div></div>`;
     }
     return `<div class="stack">${head}${notesSummary()}${savedSection()}</div>`;
   }
@@ -875,7 +931,7 @@
     const diff = b - a;
     const cls = Math.abs(diff) < 1e-9 ? '' : (diff > 0) === (better > 0) ? 'up' : 'down';
     const sign = Math.abs(diff) < 0.5 ? 'בלי שינוי' : diff > 0 ? '▲' : '▼';
-    return `כששמרת ${fmt(a)} · עכשיו <b class="${cls}">${fmt(b)}</b> <span class="${cls}">${sign}</span>`;
+    return `כששמרת ${fmt(a)}, עכשיו <b class="${cls}">${fmt(b)}</b> <span class="${cls}">${sign}</span>`;
   };
   const statusText = (x) => (x.pick ? 'נבחרה' : x.why_not && WHY_NOT[String(x.why_not).split(':')[0]] ? `לא נבחרה (${WHY_NOT[String(x.why_not).split(':')[0]]})` : 'לא נבחרה');
   function savedCard(s) {
@@ -894,11 +950,11 @@
     // price, and the S&P 500 over the same days
     if (r && isNum(p0) && isNum(r.price) && !sameDay) {
       const chg = r.price / p0 - 1;
-      lines.push(['מחיר', `${price(p0)} כששמרת · עכשיו ${price(r.price)} <b class="${chg >= 0 ? 'up' : 'down'}">${pct(chg, 1, true)}</b>`]);
+      lines.push(['מחיר', `${N(price(p0))} כששמרת, עכשיו ${N(price(r.price))} <b class="num ${chg >= 0 ? 'up' : 'down'}">${pct(chg, 1, true)}</b>`]);
       if (sn && isNum(sn.spy) && isNum(now.spy)) {
         const spy = now.spy / sn.spy - 1;
         const ex = chg - spy;
-        lines.push(['מול S&P 500', `המדד באותם ימים ${pct(spy, 1, true)} · המניה <b class="${ex >= 0 ? 'up' : 'down'}">${ex >= 0 ? 'הקדימה' : 'פיגרה אחרי'} את המדד ב־${pct(Math.abs(ex), 1)}</b>`]);
+        lines.push(['מול S&P 500', `המדד באותם ימים ${N(pct(spy, 1, true))}, המניה <b class="${ex >= 0 ? 'up' : 'down'}">${ex >= 0 ? 'הקדימה' : 'פיגרה אחרי'} את המדד ב־${pct(Math.abs(ex), 1)}</b>`]);
       }
     } else if (isNum(p0)) lines.push(['מחיר', `${price(p0)} כששמרת`]);
     if (sn && r && !sameDay) {
@@ -906,9 +962,9 @@
       lines.push(['סיכון', arrow(sn.risk, r.risk, (x) => `<span class="num">${Math.round(x)}</span> ${riskLevel(x)[1]}`, -1)]);
       if (now.i >= 0) {
         const was = statusText(sn), is = statusText(r);
-        lines.push(['מצב', was === is ? `${esc(is)} – גם כששמרת וגם היום` : `כששמרת: ${esc(was)} · היום: <b>${esc(is)}</b>`]);
+        lines.push(['מצב', was === is ? `${esc(is)} – גם כששמרת וגם היום` : `כששמרת: ${esc(was)}. היום: <b>${esc(is)}</b>`]);
       }
-      if (isNum(sn.tg_n) || isNum(r.tg_n)) lines.push(['טלגרם', `${N(sn.tg_n || 0)} אזכורים בשבוע ששמרת · ${N(r.tg_n || 0)} בשבוע האחרון`]);
+      if (isNum(sn.tg_n) || isNum(r.tg_n)) lines.push(['טלגרם', `${N(sn.tg_n || 0)} אזכורים בשבוע ששמרת, ${N(r.tg_n || 0)} בשבוע האחרון`]);
     } else if (sn) {
       lines.push(['פוטנציאל', `<span class="num">${Math.round(sn.upside)}</span>`]);
       lines.push(['סיכון', `<span class="num">${Math.round(sn.risk)}</span> ${riskLevel(sn.risk)[1]}`]);
@@ -929,10 +985,10 @@
         parts.push(hitTgt ? `יעד ${price(sn.target)}: <b class="up">הגיעה אליו ב־${dm(hitTgt[0])}</b>`
           : r && !sameDay ? `יעד ${price(sn.target)}: עוד ${pct(sn.target / r.price - 1, 0, true)}` : `יעד ${price(sn.target)}`);
       }
-      lines.push(['התוכנית כששמרת', parts.join(' · ')]);
+      lines.push(['התוכנית כששמרת', parts.join('. ')]);
     }
     if (sn && sn.earnings_date && sn.earnings_date >= String(now ? now.date : sn.date)) lines.push(['דוח רבעוני', dmy(sn.earnings_date)]);
-    const head = `${sn && sn.date ? `תמונת מצב מהסריקה של ${dm(sn.date)}` : `נשמרה ב־${dm(s.at)}`}${s.at ? ` · שמרת ${ago(s.at + 'T12:00:00Z') === 'עכשיו' ? 'היום' : ago(s.at + 'T12:00:00Z')}` : ''}`;
+    const head = `${sn && sn.date ? `תמונת מצב מהסריקה של ${dm(sn.date)}` : `נשמרה ב־${dm(s.at)}`}${s.at ? `, שמרת ${ago(s.at + 'T12:00:00Z') === 'עכשיו' ? 'היום' : ago(s.at + 'T12:00:00Z')}` : ''}`;
     const nowLine = !now ? '<span class="chip warn">אין עדיין ניתוח חדש – הסריקה הבאה תנתח אותה</span>'
       : sameDay ? '<span class="chip">נשמרה מהסריקה האחרונה – ההשוואה תתחיל מהסריקה הבאה</span>'
         : now.info ? `<span class="chip">עכשיו = הניתוח מ־${dm(now.date)}</span>` : `<span class="chip">עכשיו = הסריקה של ${dm(now.date)}</span>`;
@@ -953,9 +1009,9 @@
   }
   function savedSection() {
     const v = savedGet();
-    const sync = !cloudReady() ? 'שמורות בטלפון הזה. כדי שהסריקה היומית תנתח אותן כל בוקר – חיבור לענן בהגדרות.'
-      : v.dirty ? 'השינוי נשלח לענן. מהסריקה הבאה הסריקה היומית תנתח אותן.' : 'הסריקה היומית מנתחת אותן כל בוקר, גם כשהן לא נבחרות.';
-    return `<p class="muted small" style="margin:-6px 0 0">בכל מניה: איך הרדאר ראה אותה ברגע ששמרת, ואיך הוא רואה אותה עכשיו. ${sync}</p>
+    const sync = !cloudReady() ? 'שמורות בטלפון הזה. כדי שהסריקה היומית תנתח אותן: חיבור לענן בהגדרות.'
+      : v.dirty ? 'השינוי נשלח לענן. מהסריקה הבאה הסריקה היומית תנתח אותן.' : 'הסריקה היומית מנתחת אותן אחרי כל יום מסחר, גם כשהן לא נבחרות.';
+    return `<p class="muted small" style="margin:-8px 0 0">${sync}</p>
       ${v.list.map(savedCard).join('')}`;
   }
   // ---------------------------------------------------------------- one stock refreshed on demand
@@ -980,29 +1036,28 @@
   function freshBanner() {
     const sh = state.sheet, r = sh.r, ctx = sh.ctx;
     if (!ctx.single) {
-      return sh.fresh ? banner('info', 'מוצגת הסריקה של הבוקר', '', ' <button class="linkish" data-act="show-fresh">חזרה לעדכון האחרון</button>') : '';
+      return sh.fresh ? banner('info', 'מוצגת הסריקה היומית', '', ' <button class="linkish" data-act="show-fresh">חזרה לעדכון האחרון</button>') : '';
     }
     const when = ctx.generated ? `${hm(ctx.generated)} (${ago(ctx.generated)})` : dmy(ctx.date);
     const k = String(r.why_not || '').split(':')[0];
     const verdict = r.pick ? 'לפי הכללים של הסריקה היא הייתה נבחרת'
       : `לפי הכללים של הסריקה היא לא הייתה נבחרת${WHY_NOT[k] ? `: ${WHY_NOT[k]}` : ''}`;
     const how = ctx.rules === 'model' ? ' הדירוג מול כל השוק לפי הסריקה האחרונה.' : '';
-    return banner('info', `עדכון של המניה הזו בלבד – ${when}`, `${verdict}.${how} לא כולל את המגבלה של 3 מניות לענף ו־10 בחירות ביום.`,
-      sh.morning ? ' <button class="linkish" data-act="show-morning">הצג את הסריקה של הבוקר</button>' : '');
+    return banner('info', `עדכון של המניה הזו בלבד, ${when}`, `${verdict}.${how} לא כולל את המגבלה של 3 מניות לענף ו־10 בחירות ביום.`,
+      sh.morning ? ' <button class="linkish" data-act="show-morning">הצג את הסריקה היומית</button>' : '');
   }
   function refreshBlock(r, ctx) {
     if (ctx.demo || PREVIEW) return '';
     const ic = ICON.refresh.replace('<svg', '<svg width="18" height="18"');
     const job = state.job;
     if (job && job.mode === 'ticker' && String(job.symbols || '').split(/\s+/)[0] === r.ticker) {
-      return banner('info', `מעדכן את ${r.ticker} עכשיו…`, `התחיל ${ago(new Date(job.since).toISOString())}. בדרך כלל 3 עד 5 דקות, ואם סריקה רצה באותו זמן – אחריה. המסך יתעדכן לבד.`);
+      return banner('info', `מעדכן את ${r.ticker} עכשיו…`, `התחיל ${ago(new Date(job.since).toISOString())}. בדרך כלל 3 עד 5 דקות, ואם סריקה רצה באותו זמן, אחריה. המסך יתעדכן לבד.`);
     }
-    if (!cloudReady()) return `<button class="btn ghost" data-act="settings">${ic} עדכון המניה עכשיו – דורש חיבור לענן</button>`;
+    if (!cloudReady()) return `<button class="btn ghost" data-act="settings">${ic} עדכון המניה עכשיו (צריך חיבור לענן)</button>`;
     if (job) return '<p class="muted small" style="margin:0">כבר רצה פעולה בענן. אפשר לעדכן את המניה כשהיא תסתיים.</p>';
-    return `<div class="refresh-box"><button class="btn" data-run="ticker" data-sym="${esc(r.ticker)}">${ic} עדכן את ${esc(r.ticker)} עכשיו</button>
-      <p class="muted small" style="margin:0">בודק מחדש רק את המניה הזו, עם כל מה שהסריקה בודקת: מחיר ומגמה, חדשות, דיווחים ל־SEC, אנליסטים, אופציות, טלגרם ומודל הסיכוי. 3 עד 5 דקות.</p></div>`;
+    return `<div class="refresh-box"><button class="btn ghost" data-run="ticker" data-sym="${esc(r.ticker)}">${ic} עדכן את ${esc(r.ticker)} עכשיו</button>
+      <p class="muted small" style="margin:0">בודק מחדש את המניה הזו בלבד, עם כל מה שהסריקה בודקת. 3 עד 5 דקות.</p></div>`;
   }
-
   // ---------------------------------------------------------------- my opinion on a stock
   // Kept on this phone and backed up to the cloud (notes.json, mode 'notes'). Each opinion keeps a snapshot of how
   // the radar saw the stock at that moment, so its screen can show: your view, the radar's view then and now, and
@@ -1073,11 +1128,11 @@
       const radarThen = radarSays(sn.upside), radarNow = radarSays(r.upside);
       const lines = [];
       if (since.ret !== null) {
-        lines.push(`מאז: המניה <b class="${since.ret >= 0 ? 'up' : 'down'}">${pct(since.ret, 1, true)}</b>${since.spy !== null ? `, S&P 500 ${pct(since.spy, 1, true)}` : ''}${since.right === null ? '' : since.right ? ' – <b class="up">בינתיים צדקת</b>' : ' – <b class="down">בינתיים לא</b>'}`);
+        lines.push(`מאז: המניה <b class="${since.ret >= 0 ? 'up' : 'down'}">${pct(since.ret, 1, true)}</b>${since.spy !== null ? `, S&P 500 ${pct(since.spy, 1, true)}` : ''}${since.right === null ? '' : since.right ? '. <b class="up">בינתיים צדקת</b>' : '. <b class="down">בינתיים לא</b>'}`);
       } else if (isNum(sn.price)) lines.push(`נכתב כשהמחיר היה ${price(sn.price)}. ההשוואה תופיע מהסריקה הבאה.`);
       if (radarThen) {
         const agree = n.stance === 'up' ? radarThen === 'חיובי' : n.stance === 'down' ? radarThen === 'שלילי' : null;
-        lines.push(`הרדאר אז: ${radarThen} (פוטנציאל ${sn.upside}${sn.pick ? ', בחירה' : ''})${radarNow ? ` · עכשיו: ${radarNow} (${Math.round(r.upside)})` : ''}${agree === null ? '' : agree ? ' – הסכמתם' : ' – לא הסכמתם'}`);
+        lines.push(`הרדאר אז: ${radarThen} (פוטנציאל ${sn.upside}${sn.pick ? ', בחירה' : ''})${radarNow ? `, עכשיו: ${radarNow} (${Math.round(r.upside)})` : ''}${agree === null ? '' : agree ? '. הסכמתם' : '. לא הסכמתם'}`);
       }
       return `<div class="note"><div class="note-top"><span class="chip ${sc === 'up' ? 'good' : sc === 'down' ? 'bad' : ''}">${esc(sl)}</span>
           <span class="muted small">${dmy(n.ts)} ${hm(n.ts).slice(6)}</span>
@@ -1091,7 +1146,7 @@
         <textarea data-note="${esc(t)}" rows="3" maxlength="1000" placeholder="מה דעתך על ${esc(t)}? למשל: מחכה לדוח, נכנס אם תרד ל־30$">${esc(draft)}</textarea>
         <div class="seg" role="group" aria-label="הכיוון שלך">${Object.entries(STANCE).map(([k, [l]]) => `<button data-act="note-stance" data-st="${k}" data-t="${esc(t)}" aria-pressed="${st === k}">${l}</button>`).join('')}</div>
         <button class="btn" data-act="note-save" data-t="${esc(t)}">שמור את הדעה</button>
-        <p class="muted small" style="margin:0">הדעה שלך לא משנה את הציון של הרדאר – כך אפשר לבדוק בהמשך מי צדק: אתה, הרדאר, או שניכם יחד. נשמרת בטלפון ובגיבוי בענן, במאגר הציבורי שלך, אז לא לכתוב פרטים אישיים.</p>
+        <p class="muted small" style="margin:0">הדעה לא משנה את הציון, כדי שאפשר יהיה לבדוק אחר כך מי צדק. היא נשמרת בטלפון ובגיבוי במאגר הציבורי שלך, אז בלי פרטים אישיים.</p>
       </div></div>`;
   }
   // the record of all opinions: how often they were right so far, against the radar on the same stocks
@@ -1128,6 +1183,9 @@
   }
   async function packNotes(list) {
     const rows = list.map((n) => [n.id, n.t, n.ts, n.stance || '', n.text || '', n.snap || null]);
+    // my paper trades travel in the same parcel, without amounts of money
+    tradesGet().list.slice(0, 120).forEach((x) => rows.push([x.id, x.t, x.ts, 'buy', '', { date: x.date, price: x.entry, stop: x.stop, target: x.target, days: x.days, spy: x.spy, pick: !!x.pick,
+      out: x.exit ? x.exit.price : null, out_date: x.exit ? x.exit.date : null, out_why: x.exit ? x.exit.why : null, held: x.exit ? x.exit.days : null }]));
     let bytes = new TextEncoder().encode(JSON.stringify({ v: 1, n: rows })), head = 'NOTESR1';
     if (typeof CompressionStream !== 'undefined') {
       try {
@@ -1143,7 +1201,8 @@
   function scheduleNotesSync() { clearTimeout(notesT); notesT = setTimeout(syncNotes, 45000); }
   async function syncNotes() {
     const v = notesGet();
-    if (!v.dirty || !cloudReady() || PREVIEW || state.demo) return;
+    const tv = tradesGet();
+    if ((!v.dirty && !tv.dirty) || !cloudReady() || PREVIEW || state.demo) return;
     if (state.job) { notesT = setTimeout(syncNotes, 60000); return; }
     let list = v.list.slice().sort((a, b) => (a.ts < b.ts ? -1 : 1));
     let payload = await packNotes(list);
@@ -1160,15 +1219,25 @@
     if (PREVIEW || state.demo) return;
     const cloud = await getJSON('notes.json');
     const v = notesGet();
-    const theirs = cloud && Array.isArray(cloud.notes) ? cloud.notes : null;
+    const every = cloud && Array.isArray(cloud.notes) ? cloud.notes : null;
+    const theirs = every ? every.filter((n) => n.stance !== 'buy') : null;
+    reconcileTrades(every ? every.filter((n) => n.stance === 'buy') : null);
     const ids = (a) => a.map((n) => n.id).sort().join(',');
     if (theirs && ids(theirs) === ids(v.list)) { if (v.dirty && !v.partial) v.dirty = false; }
     else if (theirs && !v.dirty) v.list = theirs;
     else if (!theirs && v.list.length) v.dirty = true;
     store.set('notes', v);
-    if (v.dirty && (!v.syncAt || Date.now() - v.syncAt > 15 * 60e3)) syncNotes();
+    if ((v.dirty || tradesGet().dirty) && (!v.syncAt || Date.now() - v.syncAt > 15 * 60e3)) syncNotes();
   }
-  const noteChip = (t) => (notesFor(t).length ? '<span class="chip">📝 יש לך דעה</span>' : '');
+  // paper trades on a new phone: taken from the backup; the quantity is computed again from this phone's settings
+  function reconcileTrades(rows) {
+    const v = tradesGet(), sig = (a) => a.map((x) => `${x.id}${x.exit ? '!' : ''}`).sort().join(',');
+    if (!rows) return;
+    const theirs = rows.map((n) => { const s = n.snap || {}; return { id: n.id, t: n.t, ts: n.ts, name: '', date: s.date, entry: s.price, stop: s.stop, target: s.target, days: s.days || 63, spy: s.spy, pick: !!s.pick,
+      exit: s.out_why ? { why: s.out_why, price: s.out, date: s.out_date, days: s.held } : undefined }; }).filter((x) => isNum(x.entry) && x.date).sort((a, b) => (a.ts < b.ts ? 1 : -1));
+    if (sig(theirs) === sig(v.list)) { if (v.dirty) { v.dirty = false; store.set('trades', v); } }
+    else if (!v.dirty && theirs.length) { v.list = theirs; store.set('trades', v); }
+  }
   // ---------------------------------------------------------------- Telegram: connection strip, screen, manual pull
   async function loadTg() {
     state.tg = null;   // loading
@@ -1208,10 +1277,10 @@
     if (!i && !tgRunning()) return '';
     const [tone, head] = tgState(i);
     const line = tgRunning() ? 'משיכה ידנית רצה עכשיו בענן'
-      : `נקרא ${ago(i.at)} · ${N(i.channels.length)} ערוצים · ${N(i.posts || 0)} הודעות · ${N((i.week || []).length)} מניות השבוע`;
+      : `נקרא ${ago(i.at)}: ${N(i.posts || 0)} הודעות, ${N((i.week || []).length)} מניות השבוע`;
     return `<button class="tg-strip ${tone}" data-act="open-tgs" aria-label="טלגרם: ${esc(head)}. לחץ לפרטים">
       <span class="dot${tgRunning() ? ' pulse' : ''}"></span>
-      <span class="grow"><b>טלגרם: ${esc(head)}</b><span>${line}</span></span><span class="chev" aria-hidden="true">‹</span></button>`;
+      <span class="grow"><b>טלגרם: ${esc(head)}</b><span>${line}</span></span><span class="chev" aria-hidden="true">›</span></button>`;
   }
   function openTelegram() {
     const sh = { kind: 'telegram' };
@@ -1228,8 +1297,8 @@
       const pick = idx >= 0 && res[idx].pick;
       const tag = pick ? '<span class="chip good">בחירה של היום</span>' : idx >= 0 ? '<span class="chip">נסרקה היום</span>' : '<span class="chip">לא ברדאר היום</span>';
       const when = hist
-        ? `${N(x.n)} ${x.n === 1 ? 'אזכור' : 'אזכורים'} · ${x.first && dm(x.first) !== dm(x.last) ? `${dm(x.first)} עד ${dm(x.last)}` : dm(x.last)} · ${esc(Object.keys(x.channels || {}).map((c) => tgLabel(c)).join(', '))}`
-        : `${N(x.n)} ${x.n === 1 ? 'אזכור' : 'אזכורים'} · האחרון ב${esc(tgLabel(top.c))} ${whenText(top.d)}`;
+        ? `${N(x.n)} ${x.n === 1 ? 'אזכור' : 'אזכורים'}, ${x.first && dm(x.first) !== dm(x.last) ? `${dm(x.first)} עד ${dm(x.last)}` : dm(x.last)}, ${esc(Object.keys(x.channels || {}).map((c) => tgLabel(c)).join(', '))}`
+        : `${N(x.n)} ${x.n === 1 ? 'אזכור' : 'אזכורים'}, האחרון ב${esc(tgLabel(top.c))} ${whenText(top.d)}`;
       const inner = `<span class="grow"><span class="tk">${esc(x.ticker)}</span>${x.name && x.name !== x.ticker ? ` <span class="nm"><bdi>${esc(x.name)}</bdi></span>` : ''}
           <span class="nm wrap">${when}</span>
           <span class="nm wrap" style="color:var(--ink)">${esc(top.t || '')}</span></span>${tag}`;
@@ -1270,7 +1339,7 @@
       return `<a class="row" href="https://t.me/s/${encodeURIComponent(c)}" target="_blank" rel="noopener">
         <span class="sdot ${n ? 'good' : failed ? 'bad' : ''}"></span><span class="grow">
         <span class="tk" style="font-family:inherit">${esc(tgLabel(c))}</span>
-        <span class="nm wrap">${n ? `${N(n)} הודעות נקראו${s.from ? ` · מ־${dm(s.from)} עד ${dm(s.to)}` : ''}`
+        <span class="nm wrap">${n ? `${N(n)} הודעות נקראו${s.from ? `, מ־${dm(s.from)} עד ${dm(s.to)}` : ''}`
           : failed ? 'לא הצלחתי לקרוא את הערוץ בקריאה האחרונה'
             : `הערוץ נקרא, אבל לא פרסם השבוע${newest ? ` (ההודעה האחרונה מ־${dmy(newest)})` : ''}`}</span>
         ${s.last_t ? `<span class="nm wrap">האחרונה שנקראה (${hm(s.to)}): <span style="color:var(--ink)">${esc(s.last_t)}</span></span>` : ''}</span></a>`;
@@ -1284,7 +1353,7 @@
       <div class="sheet-in">
         <div class="card stack" style="gap:10px">
           <div class="tg-head ${tone}"><span class="dot"></span><div class="grow"><b>${esc(head)}</b>
-            <span class="muted small">${i ? `קריאה אחרונה: ${hm(i.at)} (${ago(i.at)}) · ${tgMode(i.mode)}` : esc(sub)}</span>
+            <span class="muted small">${i ? `קריאה אחרונה: ${hm(i.at)} (${ago(i.at)}), ${tgMode(i.mode)}` : esc(sub)}</span>
             ${sub && i ? `<span class="small" style="display:block;color:var(--warn)">${esc(sub)}</span>` : ''}</div></div>
           ${pull}
         </div>
@@ -1300,120 +1369,289 @@
               ${h.stocks.length > 15 && !(state.sheet && state.sheet.allTg) ? `<button class="btn small ghost" style="margin-top:8px" data-act="tg-all">הצג את כל ${N(h.stocks.length)} המניות</button>` : ''}` : ''}`
             : `<p class="muted small">${loading ? 'טוען…' : 'היומן מתחיל להיאסף מהקריאה הבאה (הסריקה היומית או משיכה ידנית).'}</p>`}</div>
         ${reads.length ? `<div class="card"><h3>קריאות אחרונות</h3><div class="rows">${reads.slice(0, 12).map((r) => `<div class="row" style="cursor:default"><span class="grow">
-            <span class="nm wrap" style="color:var(--ink)">${hm(r.ts)} · ${tgMode(r.mode)} · ${N(r.posts)} הודעות</span>
-            <span class="nm wrap">${Object.keys(r.per || {}).map((c) => `${esc(tgLabel(c))} ${N(r.per[c])}`).join(' · ')}</span></span>
+            <span class="nm wrap" style="color:var(--ink)">${hm(r.ts)}, ${tgMode(r.mode)}, ${N(r.posts)} הודעות</span>
+            <span class="nm wrap">${Object.keys(r.per || {}).map((c) => `${esc(tgLabel(c))} ${N(r.per[c])}`).join(', ')}</span></span>
             <span class="sdot ${r.posts ? 'good' : 'bad'}"></span></div>`).join('')}</div></div>` : ''}
         <p class="muted small">האזכורים מוצגים ליד המניות ולא משפיעים על הציון. הביקורת העצמית בודקת אם מניות שהוזכרו הצליחו יותר או פחות.</p>
       </div>`;
   }
-  function simpleCard(r, i, scanDate) {
-    const [rc, rl] = riskLevel(r.risk);
-    const pl = r.plan || {};
-    const pros = (r.pros || []).slice(0, 3);
-    return `<article class="card scard" role="button" tabindex="0" data-open="${i}" aria-label="${esc(r.ticker)} ${esc(r.name)}">
-      <div class="s-head"><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span>${saveBtn(r)}</div>
-      ${noteChip(r.ticker) ? `<div class="chips" style="margin:-2px 0 6px">${noteChip(r.ticker)}</div>` : ''}
-      <div class="s-nums">
-        <div class="s-num"><span class="eyebrow">פוטנציאל</span><b class="num">${Math.round(r.upside)}</b><span class="muted small">מתוך 100</span></div>
-        <div class="s-num ${rc}"><span class="eyebrow">סיכון</span><b>${rl}</b><span class="muted small">${Math.round(r.risk)} מתוך 100</span></div>
-        <div class="s-num"><span class="eyebrow">סטופ</span><b class="num">${price(pl.stop)}</b><span class="muted small">${isNum(pl.stop_pct) ? `${pct(-pl.stop_pct, 0)} מתחת למחיר` : ''}</span></div>
-      </div>
-      ${pros.length ? `<ul class="pick-reasons">${pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      <div class="chips">${checkChip(r, scanDate)}${r.deal ? `<span class="chip warn">${esc(r.deal.short)}</span>` : ''}${tgChip(r)}</div>
-    </article>`;
-  }
-  // on what the day's picks stand: a rule that passed the 5-year test, the tested model, or nothing proven yet
-  function basisNote(d) {
-    if (state.demo || !d) return '';
-    if (ruleOn(d)) {
-      const mt = d.method;
-      return `<div class="card basis good"><b>נבחרו לפי הכלל "${esc(mt.label)}"</b><p class="small" style="margin:4px 0 0">${esc(mt.why || '')}. בבדיקה על 5 שנים, בשנים שלא שימשו לבחירה שלו: ${N(pct(mt.fin_ret, 1, true))} לעסקה, לעומת ${N(pct(mt.all_ret, 1, true))} למניה ממוצעת.</p></div>`;
+  // ------------------------------------------------------------------ my own trades on paper (no money)
+  // Kept on this phone and backed up with the opinions. A trade is followed by the closing prices of the daily scan and
+  // closes by the plan it was opened with: stop, target or the end of the holding time.
+  const tradesGet = () => { const v = store.get('trades'); return v && Array.isArray(v.list) ? v : { list: [], dirty: false }; };
+  function saveTrades(v) { v.dirty = true; v.updated = Date.now(); store.set('trades', v); scheduleNotesSync(); }
+  function tradeState(tr) {
+    if (tr.exit) return { open: false, ...tr.exit };
+    const now = savedNow(tr.t);
+    if (!now || !now.r) return { open: true, price: null, days: 0 };
+    const closes = now.r.closes || [], dates = now.dates || [];
+    let days = 0, last = null, date = tr.date;
+    for (let k = 0; k < dates.length; k++) {
+      if (!(dates[k] > tr.date) || !isNum(closes[k])) continue;
+      days += 1; last = closes[k]; date = dates[k];
+      const why = isNum(tr.stop) && last <= tr.stop ? 'stop' : isNum(tr.target) && last >= tr.target ? 'target' : days >= (tr.days || 63) ? 'time' : null;
+      if (why) return { open: false, why, price: last, date, days };
     }
-    if (trustState(d) === 'unproven') {
-      const n = d.method && d.method.tried ? d.method.tried.length : 0;
-      return `<div class="card basis warn"><b>שום שיטה עוד לא הוכחה</b><p class="small" style="margin:4px 0 0">לא המודל${n ? ` ולא ${N(n)} כללים פשוטים` : ''} ניצחו את המניה הממוצעת בבדיקה על 5 שנים. זו רשימה למעקב ולתיק הנייר, לא לקנייה בכסף אמיתי.</p></div>`;
-    }
-    return '';
+    return { open: true, price: last, date, days };
   }
-  function viewTodaySimple(d) {
-    const res = d.results || [];
-    const picks = res.map((r, i) => [r, i]).filter(([r]) => r.pick);
-    return `<div class="stack">
-      ${statusBanners()}${whatsNew()}${tgStrip()}${scoreboard(d)}
-      <div class="section-title"><h2>המניות של היום</h2><span class="muted small">${dmy(d.date)}</span></div>
-      ${basisNote(d)}
-      <p class="muted small" style="margin:-6px 0 0">הרדאר מראה אצל אילו מניות יש היום הכי הרבה סימנים לעלייה – לא האם הן יעלו. כל מניה כאן כבר עברה את הסינון. מסתכלים על ארבעה דברים: פוטנציאל, סיכון, הסיבות והסטופ. בלי סטופ אין תוכנית.</p>
-      ${picks.length ? picks.map(([r, i]) => simpleCard(r, i, d.date)).join('') : '<div class="card empty">אף מניה לא עברה היום את הסינון. זה תקין – לפעמים הדבר הנכון הוא לחכות.</div>'}
-      <div class="s-actions"><button class="btn small ghost" data-act="view-full">תצוגה מלאה</button><button class="btn small ghost" data-act="guide">איך קוראים</button></div>
-    </div>`;
+  function settleTrades() {   // a trade that reached its stop, target or last day is closed for good
+    const v = tradesGet(); let n = 0;
+    v.list.forEach((tr) => { if (tr.exit) return; const s = tradeState(tr); if (!s.open) { tr.exit = { why: s.why, price: s.price, date: s.date, days: s.days }; n += 1; } });
+    if (n) { saveTrades(v); toast(n === 1 ? 'עסקת נייר אחת שלך נסגרה לפי התוכנית' : `${n} עסקאות נייר שלך נסגרו לפי התוכנית`); }
   }
-  function viewDetailSimple() {
-    const { r, ctx } = state.sheet;
+  const tradeR = (tr, px) => (isNum(px) && isNum(tr.stop) && tr.entry > tr.stop ? (px - tr.entry) / (tr.entry - tr.stop) : null);
+  const openTrade = (t) => tradesGet().list.find((x) => x.t === t && !x.exit);
+  function buyPaper(t) {
+    const r = findStock(t), ctx = findCtx(t);
+    if (!r) return;
+    const pl = sizePlan(r);
+    if (!isNum(pl.stop) || !pl.shares) { toast('אפילו מניה אחת חורגת מהסיכון שהגדרת. אפשר לשנות את גודל התיק בהגדרות.'); return; }
+    if (openTrade(t)) { toast(`כבר יש לך עסקת נייר פתוחה ב־${t}`); return; }
+    const v = tradesGet(), dates = (state.sheet && state.sheet.ctx && state.sheet.ctx.spark_dates) || (state.data && state.data.spark_dates) || [];
+    v.list.unshift({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, t, name: r.name || '', ts: new Date().toISOString(),
+      date: dates[dates.length - 1] || isoDay(Date.now()), entry: r.price, stop: pl.stop, target: isNum(pl.target) ? pl.target : null, shares: pl.shares, days: pl.days || 63,
+      spy: lastNum(ctx.spy_closes), pick: !!r.pick });
+    saveTrades(v);
+    if (!isSaved(t)) toggleSave(t);
+    toast(`נקנו על הנייר ${pl.shares} מניות ${t}. המעקב בלשונית אימון.`);
+    if (state.sheet) renderSheet(true);
+    render();
+  }
+  function closePaper(id) {
+    const v = tradesGet(), tr = v.list.find((x) => x.id === id);
+    state.tradeAsk = null;
+    if (!tr) { render(); return; }
+    const s = tradeState(tr);
+    if (isNum(s.price)) tr.exit = { why: 'me', price: s.price, date: s.date, days: s.days };
+    else v.list = v.list.filter((x) => x.id !== id);   // bought and cancelled before any new price
+    saveTrades(v); render();
+  }
+  const EXIT_HE = { stop: 'נסגרה בסטופ', target: 'הגיעה ליעד', time: 'נסגרה בסוף הזמן', me: 'סגרת בעצמך', gap: 'נפתחה מתחת לסטופ' };
+  function myTrades() {
+    const list = tradesGet().list;
+    const rows = list.map((tr) => [tr, tradeState(tr)]);
+    const open = rows.filter(([, s]) => s.open), done = rows.filter(([, s]) => !s.open);
+    const sum = done.reduce((x, [tr, s]) => x + (tradeR(tr, s.price) || 0), 0);
+    const R = (x) => (isNum(x) ? `<b class="num ${x >= 0 ? 'up' : 'down'}">${LRM}${x > 0 ? '+' : ''}${x.toFixed(1)}R</b>` : '');
+    const row = ([tr, s]) => {
+      if (state.tradeAsk === tr.id) {
+        return `<div class="pos"><b>${isNum(s.price) ? `לסגור את ${esc(tr.t)} במחיר ${N(price(s.price))}?` : `לבטל את העסקה ב־${esc(tr.t)}?`}</b><div class="s-actions"><button class="btn small" data-act="trade-close" data-id="${esc(tr.id)}">${isNum(s.price) ? 'סגור' : 'בטל עסקה'}</button><button class="btn small ghost" data-act="trade-no">השאר פתוחה</button></div></div>`;
+      }
+      const px = isNum(s.price) ? s.price : tr.entry;
+      return `<div class="pos"><div class="pos-top"><span class="tk">${esc(tr.t)}</span><span class="nm">${s.open ? (s.days ? `יום ${N(s.days)} מתוך ${N(tr.days || 63)}` : 'מתחילה מיום המסחר הבא') : `${EXIT_HE[s.why] || ''} ב־${N(dm(s.date))}`}</span>${R(tradeR(tr, px))}</div>
+        ${planBar({ stop: tr.stop, target: tr.target }, tr.entry, px)}
+        ${s.open ? `<div class="s-actions"><button class="linkish small" data-act="trade-ask" data-id="${esc(tr.id)}">${isNum(s.price) ? 'סגור עכשיו' : 'בטל'}</button></div>` : ''}</div>`;
+    };
+    return `<section class="card"><h3>העסקאות שלי על הנייר</h3>
+      ${!list.length ? '<p class="muted small" style="margin:4px 0 0">עוד אין. במסך של מניה לוחצים "קנייה על הנייר", והאפליקציה עוקבת אחריה לפי הסטופ והיעד, בלי כסף.</p>'
+        : `<p class="muted small" style="margin:4px 0 6px">${open.length ? `${N(open.length)} פתוחות. ` : ''}${done.length ? `${N(done.length)} נסגרו, ביחד ${R(sum)}. ` : ''}1R = הסכום שמוכנים להפסיד בעסקה.</p>
+        <div>${open.concat(done.slice(0, 8)).map(row).join('')}</div>`}</section>`;
+  }
+
+  // ------------------------------------------------------------------ one stock
+  function calcCard(r) {
+    const pl = sizePlan(r), z = mySizing();
+    if (!isNum(pl.stop) || pl.stop >= r.price) return '';
+    const win = isNum(pl.target) ? pl.shares * (pl.target - r.price) : null;
+    const capped = pl.shares && pl.shares * (r.price - pl.stop) < (z.account * z.risk / 100) * 0.97 && pl.value > (z.account * z.maxPos / 100) * 0.9;
+    const mine = openTrade(r.ticker);
+    return `<section class="card calc"><h3>כמה לקנות</h3>
+      ${pl.shares ? `<div class="calc-out"><div><span>כמות</span><b>${N(pl.shares.toLocaleString('en-US'))}</b></div><div><span>עולה</span><b>${N(`${Math.round(pl.value).toLocaleString('en-US')}$`)}</b></div>
+        <div><span>אם הסטופ נפגע</span><b class="down">${N(`-${Math.round(pl.risk_amount).toLocaleString('en-US')}$`)}</b></div>
+        <div><span>${win === null ? 'יעד' : 'אם הגיעה ליעד'}</span><b class="up">${win === null ? 'אין' : N(`+${Math.round(win).toLocaleString('en-US')}$`)}</b></div></div>`
+        : '<p class="small" style="margin:0">מניה אחת כבר חורגת מההפסד שהגדרת לעסקה. עם התיק הזה, המניה הזו לא מתאימה.</p>'}
+      <div class="calc-row"><span>מוכן להפסיד בעסקה</span><div class="seg" role="group" aria-label="אחוז מהתיק">${[0.25, 0.5, 1].map((x) => `<button data-act="risk" data-v="${x}" aria-pressed="${Math.abs(z.risk - x) < 1e-9}">${x}%</button>`).join('')}</div></div>
+      <p class="muted small" style="margin:0">לפי תיק של ${N(`${Math.round(z.account).toLocaleString('en-US')}$`)}. ${capped ? `הכמות הוקטנה כדי שמניה אחת לא תעבור ${N(`${z.maxPos}%`)} מהתיק. ` : ''}<button class="linkish" data-act="settings-sizing">שינוי</button></p>
+      ${mine ? `<div class="verdict good">יש לך עסקת נייר פתוחה במניה הזו מ־${N(dm(mine.date))}</div>` : pl.shares && !r.exclude ? `<button class="btn" data-act="buy-paper" data-t="${esc(r.ticker)}">קנייה על הנייר</button>` : ''}</section>`;
+  }
+  function verdictOf(r, ctx) {
+    if (r.exclude) return ['bad', `לא לקנייה: ${r.deal ? r.deal.short : r.exclude}.`];
+    const bad = checklist(r, ctx.date).filter((x) => x.st === 'bad').length;
+    const g = !ctx.demo && state.review ? gateState(state.data) : null;
+    const base = bad ? `${bad === 1 ? 'יש דבר אחד' : `יש ${bad} דברים`} לבדוק לפני החלטה.` : 'עברה את הבדיקה האוטומטית.';
+    return [bad ? 'warn' : 'good', `${base}${g && !g.ok ? ' לתרגול ולתיק הנייר בלבד, עד שהשיטה תוכיח את עצמה.' : ' להיכנס רק עם סטופ כפקודה אצל הברוקר.'}`];
+  }
+  function checklistFold(r, ctx) {
+    const items = checklist(r, ctx.date), bad = items.filter((x) => x.st === 'bad').length;
+    const mark = { good: ['✓', 'תקין'], bad: ['!', 'לבדוק'], unk: ['?', 'לא ידוע'] };
+    const li = (st, html) => `<li class="${st}"><i aria-hidden="true">${mark[st][0]}</i><span><span class="sr-only">${mark[st][1]}: </span>${html}</span></li>`;
+    const order = { bad: 0, unk: 1, good: 2 };
+    const news = !ctx.demo && /^[A-Z][A-Z0-9.\-]*$/.test(r.ticker) ? `<div><a class="btn small ghost" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.ticker)}/news" target="_blank" rel="noopener">לחדשות של ${esc(r.ticker)}</a></div>` : '';
+    return `<details class="fold" ${bad ? 'open' : ''}><summary>בדיקה לפני כניסה<span class="note">${bad ? nBad(bad) : 'תקין'}</span></summary><div class="fold-in">
+      <ul class="checks" style="margin:0">${items.slice().sort((a, b) => order[a.st] - order[b.st]).map((x) => li(x.st, x.html)).join('')}${li('unk', 'לקרוא לבד: מה קרה בחדשות בשבוע האחרון')}</ul>${news}</div></details>`;
+  }
+  const scoreLine = (label, v, max, tone, note) => `<div class="hist-row"><span>${label}<span class="muted small"> ${note}</span></span><b class="${tone}">${Math.round(v)}</b></div>`;
+  function viewDetail() {
+    const { r, ctx, period } = state.sheet;
+    const dates = ctx.spark_dates || [], closes = r.closes || [];
+    const n = Math.min(period, closes.length), v = closes.slice(-n), dts = dates.slice(-n);
+    const chg = changeOver(closes, n - 1), day = changeOver(closes, 1);
+    const pl = r.plan || {}, [vt, vtext] = verdictOf(r, ctx);
     const [rc, rl] = riskLevel(r.risk);
-    const pl = r.plan || {};
-    const pros = r.pros || [];
-    const warn = (r.cons || []).slice(0, 3);
-    const facts = [['מחיר אחרון', price(r.price)], pl.stop ? ['סטופ', `${price(pl.stop)} (${pct(pl.stop_pct)})`] : null,
-      pl.target ? ['יעד', `${price(pl.target)} (${pct(pl.target_pct, 0, true)})`] : null,
-      ['יציאה לכל המאוחר', `אחרי ${pl.days || 63} ימי מסחר`]].filter(Boolean);
+    const facts = [
+      isNum(r.move_3m) ? ['תנודה רגילה ב־3 חודשים', `±${pct(r.move_3m)}`] : null,
+      isNum(r.market_cap) ? ['שווי שוק', money(r.market_cap)] : null,
+      r.earnings_date ? ['הדוח הבא', dmy(r.earnings_date)] : null,
+      isNum(r.target_mean) ? ['יעד האנליסטים', price(r.target_mean)] : null,
+      isNum(r.model_pct) ? ['דירוג המודל', `${pct(Math.max(0.001, 1 - r.model_pct), 1)} העליונים`] : null,
+      [ctx.single ? 'עודכנה' : 'נותחה', ctx.single && ctx.generated ? hm(ctx.generated) : dmy(ctx.date)],
+    ].filter(Boolean);
+    const links = !ctx.demo && /^[A-Z][A-Z0-9.\-]*$/.test(r.ticker) ? `<div class="links">
+      <a class="btn small ghost" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.ticker)}" target="_blank" rel="noopener"><span class="num">Yahoo</span></a>
+      <a class="btn small ghost" href="https://www.tradingview.com/symbols/${encodeURIComponent(r.ticker)}/" target="_blank" rel="noopener"><span class="num">TradingView</span></a>
+      <a class="btn small ghost" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(r.ticker)}" target="_blank" rel="noopener"><span class="num">Finviz</span></a></div>` : '';
     return `<div class="sheet-bar"><div class="topbar-in">
         <button class="icon-btn" data-act="close" aria-label="חזרה">${ICON.back}</button>
-        <div class="brand"><h1 class="tk" style="font:600 19px/1 var(--font-data)">${esc(r.ticker)}</h1></div>${saveBtn(r, true)}</div></div>
+        <div class="brand"><h1 class="tk">${esc(r.ticker)}</h1></div>${saveBtn(r, true)}</div></div>
+      <section class="glass">
+        <div class="s-title"><div class="grow"><div class="nm"><bdi>${esc(r.name)}</bdi></div><div class="muted small">${esc(r.industry || r.sector || '')}</div></div>
+          <div class="px">${price(r.price)}<small class="${day >= 0 ? 'up' : 'down'}">${pct(day, 1, true)}</small></div></div>
+        ${chartSlot('tchart', { trade: true, past: v, entry: r.price, stop: pl.stop, target: pl.target, height: 262,
+          targetText: isNum(pl.target) ? `${price(pl.target)}  ${pct(pl.target / r.price - 1, 0, true)}` : '', stopText: isNum(pl.stop) ? `${price(pl.stop)}  ${pct(pl.stop / r.price - 1, 0)}` : '',
+          xl: [dm(dts[0] || ''), 'עכשיו', `${pl.days || 63} ימים`], fmtY: (t) => (t >= 100 ? t.toFixed(0) : t.toFixed(t >= 10 ? 1 : 2)),
+          tip: (i, x) => `${esc(dmy(dts[i]))} <b class="num">${price(x)}</b>`, label: `גרף ${r.ticker}: מחיר, סטופ ויעד` })}
+        <div class="chart-foot"><div class="seg" role="group" aria-label="תקופה">${[[21, 'חודש'], [63, '3 חודשים'], [130, 'חצי שנה']].map(([p, l]) => `<button data-period="${p}" aria-pressed="${p === period}">${l}</button>`).join('')}</div>
+          <span>בתקופה <b class="num ${chg >= 0 ? 'up' : 'down'}">${pct(chg, 1, true)}</b></span></div>
+      </section>
       <div class="sheet-in">
         ${ctx.demo ? banner('info', 'מניה בדויה (דמו)', 'כל הנתונים כאן לדוגמה בלבד.') : ''}
         ${freshBanner()}
-        ${r.deal ? banner(r.exclude ? 'bad' : 'warn', r.exclude ? `${r.deal.short}: לא נבחרת` : r.deal.short, dealBody(r.deal)) : ''}
-        ${r.lesson ? banner('warn', 'לא נבחרה בגלל לקח שלמדתי', `${r.lesson.text}: בבדיקה העצמית מצאתי שמניות כאלה מפסידות אצלי.`) : ''}
-        <div class="d-head"><div class="grow"><div class="nm">${esc(r.name)}</div>
-          <div class="muted small">${esc([r.sector, r.industry].filter(Boolean).join(' · '))}</div>
-          <div class="price-line"><span class="px">${price(r.price)}</span></div></div></div>
+        ${r.deal ? banner(r.exclude ? 'bad' : 'warn', r.exclude ? `${r.deal.short}: לא נבחרת` : r.deal.short, dealBody(r.deal)) : r.exclude ? banner('bad', `${r.exclude}: לא נבחרת`, '') : ''}
+        ${r.lesson ? banner('warn', 'לא נבחרה בגלל לקח שנלמד', `${r.lesson.text}: בבדיקה העצמית נמצא שמניות כאלה מפסידות.`) : ''}
+        ${!ctx.single && !r.pick && !r.lesson && !r.exclude && WHY_NOT[r.why_not] ? `<p class="muted small" style="margin:0">לא נבחרה: ${esc(WHY_NOT[r.why_not])}.</p>` : ''}
+        <div class="verdict ${vt}">${esc(vtext)}</div>
+        ${calcCard(r)}
+        <section><h3 class="h2" style="margin-bottom:8px">מה בעד ומה נגד</h3><ul class="why">${(r.pros || []).map((p) => `<li>${esc(p)}</li>`).join('')}${(r.cons || []).map((p) => `<li class="no">${esc(p)}</li>`).join('')}</ul></section>
         ${refreshBlock(r, ctx)}
-        <div class="card"><h3>ארבעת הדברים</h3>
-          <div class="s-item"><div class="s-k"><span>פוטנציאל</span><b class="num">${Math.round(r.upside)}</b></div>
-            <p>כמה סימנים מצביעים לעלייה ומסכימים ביניהם. 50 = ניטרלי. זה לא אחוז סיכוי.</p></div>
-          <div class="s-item"><div class="s-k"><span>סיכון</span><b class="${rc === 'bad' ? 'down' : rc === 'good' ? 'up' : ''}">${rl} (${Math.round(r.risk)})</b></div>
-            <p>כמה המניה קופצת ביום רגיל, ועד כמה יש אירועים קרובים כמו דוח רבעוני. סיכון גבוה אומר שגם הירידות יהיו חדות.</p></div>
-          <div class="s-item"><div class="s-k"><span>למה נבחרה</span></div>
-            ${pros.length ? `<ul class="list pros">${pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>אין סיבות מפורטות.</p>'}
-            <p class="muted small">סיבה שלא ברורה – שווה לשאול עליה ספציפית.</p></div>
-          <div class="s-item"><div class="s-k"><span>סטופ</span><b class="num">${price(pl.stop)}</b></div>
-            <p>המחיר שבו מודים שהרעיון לא עבד ויוצאים${isNum(pl.stop_pct) ? ` (${pct(-pl.stop_pct, 0)} מתחת למחיר)` : ''}. אם אפשר, שמים אותו כפקודה אצל הברוקר מיד אחרי הקנייה. אם לא – בודקים פעם ביום אחרי הסגירה.</p></div>
-        </div>
-        ${warn.length ? `<div class="card"><h3>שים לב</h3><ul class="list cons">${warn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${notesCard(r, ctx)}
         ${tgCard(r)}
-        ${checklistCard(r, ctx)}
-        <div class="card"><h3>התוכנית</h3><p class="small" style="margin:2px 0 10px">${esc(planText(pl))}</p>
-          <div class="facts">${facts.map(([k, v]) => `<div class="fact"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>
-          <p class="muted small" style="margin:10px 0 0">רושמים לעצמך: תאריך, מחיר קנייה וסטופ. אם המחיר יורד לסטופ – יוצאים, בלי להזיז אותו.</p></div>
-        <button class="btn ghost" data-act="detail-full">כל הפרטים והגרפים</button>
-        <p class="muted small">נותח ב־${dmy(ctx.date)} · כלי עזר למחקר, לא ייעוץ השקעות.</p>
+        <div>${checklistFold(r, ctx)}
+          <details class="fold"><summary>התוכנית במילים</summary><div class="fold-in"><p class="small" style="margin:0">${esc(planText(pl))}</p><div class="facts">${facts.map(([k, x]) => `<div class="fact"><div class="k">${esc(k)}</div><div class="v">${esc(x)}</div></div>`).join('')}</div></div></details>
+          <details class="fold"><summary>ציונים ואותות<span class="note">פוטנציאל ${N(Math.round(r.upside))}, סיכון ${N(Math.round(r.risk))}</span></summary><div class="fold-in">
+            <div>${scoreLine('פוטנציאל', r.upside, 100, '', '50 = ניטרלי')}${scoreLine('סיכון', r.risk, 100, rc === 'bad' ? 'down' : '', rl)}</div>
+            <div>${divHead('שלילי', 'חיובי')}${(r.signals || []).map((s) => divRow(s.label, s.score, LRM + (s.score >= 0 ? '+' : '') + s.score.toFixed(2))).join('')}</div>
+            <p class="muted small" style="margin:0">אותות בלי נתונים לא מוצגים. כיסוי הנתונים ${N(pct(r.coverage))}.</p>
+            ${isNum(r.prob) && r.prob_base ? `<div><h3>מודל הסיכוי</h3>${probLine(r)}${probExplain(r)}</div>` : ''}</div></details>
+          ${(r.news || []).length ? `<details class="fold"><summary>כותרות אחרונות<span class="note">באנגלית</span></summary><div class="fold-in"><div class="news">
+            ${r.news.map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"><span class="lbl">${esc(x.label || '')}</span>${esc(x.title)}</a>` : `<a><span class="lbl">${esc(x.label || '')}</span>${esc(x.title)}</a>`)).join('')}</div></div></details>` : ''}</div>
+        ${links}
       </div>`;
+  }
+  // ------------------------------------------------------------------ results: does it beat the S&P 500?
+  // An analogue panel meter: the share of picks that did better than the S&P 500 in the month after they were given
+  function analogMeter(v, label) {
+    const has = isNum(v), x = has ? Math.max(0, Math.min(1, v)) : 0;
+    const A = (t) => (-60 + 120 * t) * Math.PI / 180, P = (t, r) => `${(150 + r * Math.sin(A(t))).toFixed(1)},${(150 - r * Math.cos(A(t))).toFixed(1)}`;
+    const arc = (a, b, r, col, w) => `<path d="M${P(a, r)}A${r},${r} 0 0 1 ${P(b, r)}" fill="none" stroke="${col}" stroke-width="${w}"/>`;
+    let ticks = '';
+    for (let i = 0; i <= 20; i++) { const t = i / 20, big = i % 5 === 0; ticks += `<path d="M${P(t, 112)}L${P(t, big ? 100 : 106)}" stroke="#e6f3f7" stroke-width="${big ? 2 : 1}"/>`; if (big) ticks += `<text x="${P(t, 87).split(',')[0]}" y="${(+P(t, 87).split(',')[1] + 4).toFixed(1)}" font-size="11.5">${i * 5}</text>`; }
+    return `<svg class="ameter" viewBox="0 0 300 206" role="img" aria-label="${esc(label)}: ${has ? pct(v) : 'אין עדיין תוצאות'}">
+      ${arc(0, 0.45, 120, '#ff8675', 7)}${arc(0.45, 0.55, 120, '#ffc44d', 7)}${arc(0.55, 1, 120, '#4fd39a', 7)}${ticks}
+      <g class="needle" data-rot="${(-60 + 120 * x).toFixed(1)}" style="transform:rotate(-60deg)"><path d="M147.6 150L150 42L152.4 150z" fill="${has ? '#ffc44d' : '#47606b'}"/></g>
+      <circle cx="150" cy="150" r="13" fill="#17343f" stroke="#86d4eb" stroke-width="1.5"/><path d="M144 144l12 12" stroke="#86d4eb" stroke-width="2"/>
+      <text x="150" y="196" font-size="27" font-weight="700">${has ? Math.round(v * 100) + '%' : '–'}</text></svg>`;
+  }
+  function turnNeedles(root) { requestAnimationFrame(() => requestAnimationFrame(() => (root || document).querySelectorAll('.needle').forEach((n) => { n.style.transform = `rotate(${n.dataset.rot}deg)`; }))); }
+
+  function meterPanel(d) {
+    const rv = state.review, sc = rv && rv.score;
+    if (rv === undefined) return '<section class="glass bleed meters"><p class="muted">טוען…</p></section>';
+    const g = gateState(d), cur = g.n >= 5;       // from 5 results on, the needle shows the method that picks today
+    const val = cur ? g.beat : sc && isNum(sc.pick_beat) ? sc.pick_beat : null;
+    const cap = cur ? `מהבחירות של השיטה הנוכחית הקדימו את S&P 500 בחודש שאחרי (${N(g.n)} בחירות)`
+      : sc && sc.n ? `מכל הבחירות עד היום הקדימו את S&P 500 בחודש שאחרי (${N(sc.n)} בחירות, רובן משיטות קודמות)` : 'הבחירות הראשונות עוד לא עברו חודש';
+    return `<section class="glass bleed meters" aria-label="מד ההצלחה"><h2 class="h2">מד ההצלחה</h2>${analogMeter(val, 'מד ההצלחה')}
+      <div class="meter-cap">${cap}. ${N('50%')} זה כמו הטלת מטבע.</div></section>`;
+  }
+  function accountCard(d) {
+    const p = d.paper || { n: 0 }, a = p.account;
+    if (!p.n) return '<section class="card"><h3>חשבון הנייר של המערכת</h3><p class="muted small">המערכת "קונה" את הבחירות שלה בלי כסף ועוקבת. התוצאות יופיעו אחרי כמה ימי מסחר.</p></section>';
+    if (!a) {
+      return `<section class="card"><h3>תיק הנייר של המערכת</h3><div class="duo" style="margin-top:8px"><div><div class="eyebrow">התיק</div><span class="big ${p.return_on_invested >= 0 ? 'up' : 'down'}">${pct(p.return_on_invested, 1, true)}</span></div>
+        <div><div class="eyebrow">S&P 500</div><span class="big">${pct(p.spy_ret, 1, true)}</span></div></div></section>`;
+    }
+    const ahead = a.ret - a.spy_ret;
+    return `<section class="glass bleed" style="padding:14px 0 10px"><div class="gl-row" style="align-items:flex-end"><div><h2 class="h2">חשבון הנייר של המערכת</h2><span class="muted">מ־${N(dm(a.since))}, התחיל ב־${N(`${Math.round(a.start).toLocaleString('en-US')}$`)}</span></div>
+        <div class="px" style="font:700 22px/1.15 var(--font-data);direction:ltr;text-align:left">${Math.round(a.value).toLocaleString('en-US')}$<small class="${a.ret >= 0 ? 'up' : 'down'}" style="display:block;font-size:13px">${pct(a.ret, 1, true)}</small></div></div>
+      ${chartSlot('chart', { glass: true, series: [{ v: a.curve, color: '#46cfe8', name: 'החשבון', width: 2.4 }, { v: a.spy, color: '#c9d9df', name: 'S&P 500', dash: true, width: 1.7 }], height: 190, tip: true,
+        fmtY: (t) => `${Math.round(t / 1000)}K`, fmtTip: (x) => `${Math.round(x).toLocaleString('en-US')}$`, fmtX: (i, full) => (full ? dmy(a.dates[i]) : dm(a.dates[i] || '')), label: 'שווי חשבון הנייר מול אותו כסף במדד' })}
+      <div class="gl-row" style="padding-top:6px"><div class="legend"><span><i></i>החשבון</span><span><i class="dash"></i><span>אותו כסף ב־S&P 500 (${N(pct(a.spy_ret, 1, true))})</span></span></div></div>
+      <div class="gl-row"><span class="muted">${ahead >= 0 ? 'לפני' : 'מאחורי'} המדד ב־${N(pct(Math.abs(ahead), 1))}. הירידה הגדולה ביותר: החשבון ${N(pct(a.max_dd, 0))}, המדד ${N(pct(a.spy_max_dd, 0))}.</span></div></section>`;
+  }
+  function positionsCard(d) {
+    const p = d.paper || {}, open = p.open_positions || [], closed = p.closed_positions || [];
+    if (!open.length && !closed.length) return '';
+    const o = open.map((x) => (x.status === 'pending'
+      ? `<div class="pos"><div class="pos-top"><span class="tk">${esc(x.ticker)}</span><span class="nm">תיפתח ביום המסחר הבא</span></div></div>`
+      : `<div class="pos"><div class="pos-top"><span class="tk">${esc(x.ticker)}</span><span class="nm">מ־${N(dm(x.since))}, עכשיו ${N(price(x.last))}</span><b class="num ${x.ret >= 0 ? 'up' : 'down'}">${pct(x.ret, 1, true)}</b></div>${planBar({ stop: x.stop, target: x.target }, x.entry, x.last)}</div>`)).join('');
+    const c = closed.slice(0, 20).map((x) => `<div class="row" style="cursor:default"><span class="grow"><span class="tk">${esc(x.ticker)}</span><span class="nm">${EXIT_HE[x.reason] || ''}, ${N(dm(x.since))} עד ${N(dm(x.until))}</span></span><b class="num ${x.ret >= 0 ? 'up' : 'down'}">${pct(x.ret, 1, true)}</b></div>`).join('');
+    return `<div>${o ? `<details class="fold"><summary>עסקאות פתוחות<span class="note">${N(open.length)}</span></summary><div class="fold-in" style="gap:0">${o}</div></details>` : ''}
+      ${c ? `<details class="fold"><summary>עסקאות שנסגרו<span class="note">${N(p.closed || closed.length)}, ${N(pct(p.win_rate))} ברווח</span></summary><div class="fold-in"><p class="muted small" style="margin:0">רווח ממוצע ${N(pct(p.avg_win, 1, true))}, הפסד ממוצע ${N(pct(p.avg_loss, 1, true))}. האחרונות:</p><div class="rows">${c}</div></div></details>` : ''}</div>`;
+  }
+  // every way of choosing the system used so far, so old methods are not mixed with today's
+  function methodsCard(d) {
+    const l = (state.review && state.review.methods) || [];
+    if (!l.length) return '';
+    const cur = pickKey(d);
+    return `<details class="fold" open><summary>כל שיטה לחוד</summary><div class="fold-in" style="gap:0">${l.map((m) => `<div class="pos"><div class="pos-top"><b>${esc(m.name)}</b><span class="nm">${m.key === cur ? 'בוחרת עכשיו' : `עד ${N(dm(m.last))}`}</span>${isNum(m.beat21) ? `<b class="num ${m.beat21 >= 0.5 ? 'up' : 'down'}">${pct(m.beat21)}</b>` : ''}</div>
+      <span class="small">${m.graded ? `אחרי חודש: ${N(m.graded)} בחירות, ${N(pct(m.ret21, 1, true))} בממוצע מול ${N(pct(m.spy21, 1, true))} במדד.` : `${N(m.n)} בחירות, אף אחת עוד לא עברה חודש.`}</span>
+      ${m.now_n && m.graded < m.n ? `<span class="muted small">כל הבחירות עד היום: ${N(pct(m.now_ret, 1, true))} מול ${N(pct(m.now_spy, 1, true))} במדד באותם ימים.</span>` : ''}</div>`).join('')}</div></details>`;
   }
   function viewResults() {
     const d = state.data;
-    if (!d) return state.loading ? loader() : '<div class="card empty">אין עדיין נתונים.</div>';
+    if (!d) return state.loading ? loader() : '<div class="stack"><div class="card empty">אין עדיין נתונים.</div></div>';
     if (state.review === undefined) loadReview();
-    const rv = state.review;
-    const concl = rv ? (rv.conclusions || []).slice(0, 5) : [];
-    const p = d.paper || {};
-    const closed = (p.closed_positions || []).slice(0, 6);
-    const why = { stop: 'בסטופ', gap: 'בפער מתחת לסטופ', target: 'ביעד', time: 'בסוף הזמן' };
-    return `<div class="stack">${qualityMeter()}
-      ${scoreboard(d)}
-      <div class="card"><h3>מה המערכת למדה</h3>
-        ${concl.length ? `<ul class="concl">${concl.map((x) => `<li class="${esc(x.tone)}">${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">${rv === undefined ? 'טוען…' : 'עוד אין מסקנות.'}</p>`}
-        <button class="btn small ghost" style="margin-top:10px" data-act="open-learn">כל הפרטים</button></div>
-      ${tgStrip()}
-      <div class="card"><h3>תיק הנייר</h3>
-        <p class="muted small" style="margin:2px 0 8px">המערכת "קונה" את הבחירות שלה בלי כסף, עם סטופ, ועוקבת. ${N(p.open || 0)} פתוחות · ${N(p.closed || 0)} נסגרו.</p>
-        ${closed.length ? `<div class="rows">${closed.map((x) => `<div class="row" style="cursor:default"><span class="grow"><span class="tk">${esc(x.ticker)}</span>
-          <span class="nm">${dm(x.since)} עד ${dm(x.until)} · ${why[x.reason] || ''}</span></span><span class="chip ${x.ret >= 0 ? 'good' : 'bad'}"><b>${pct(x.ret, 1, true)}</b></span></div>`).join('')}</div>` : '<p class="muted small">עוד לא נסגרה אף עסקה.</p>'}
-      </div>
-      <div class="s-actions"><button class="btn small ghost" data-act="view-full">תצוגה מלאה</button></div>
+    const rv = state.review, concl = rv ? (rv.conclusions || []).slice(0, 4) : [];
+    return `${meterPanel(d)}<div class="stack">
+      ${gateCard(d, false)}
+      ${accountCard(d)}
+      <div>${methodsCard(d)}${positionsCard(d).replace(/^<div>|<\/div>$/g, '')}</div>
+      <section class="card"><h3>מה המערכת למדה</h3>${concl.length ? `<ul class="concl" style="margin-top:4px">${concl.map((x) => `<li class="${esc(x.tone)}">${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">${rv === undefined ? 'טוען…' : 'עוד אין מסקנות.'}</p>`}
+        <div class="s-actions" style="margin-top:10px"><button class="btn small ghost" data-act="page" data-p="learn">כל הבדיקות העצמיות</button><button class="btn small ghost" data-act="page" data-p="tests">הבדיקות על ההיסטוריה</button></div></section>
     </div>`;
   }
 
+  // ------------------------------------------------------------------ everything else
+  const PAGES = { market: ['שוק ועולם', () => viewMarket()], learn: ['מה המערכת למדה', () => viewLearn()], tests: ['הבדיקות על ההיסטוריה', () => viewTests()],
+    search: ['ניתוח של מניה', () => viewSearch()], guide: ['איך קוראים את המכ״ם', () => viewGuide()] };
+  function openPage(p) {
+    if (!PAGES[p]) return;
+    const had = !!state.sheet;
+    state.sheet = { kind: 'page', page: p };
+    renderSheet(); pushSheet(had);
+  }
+  function viewPage() {
+    const [title, fn] = PAGES[state.sheet.page];
+    return `<div class="sheet-bar"><div class="topbar-in"><button class="icon-btn" data-act="close" aria-label="חזרה">${ICON.back}</button><div class="brand"><h1>${title}</h1></div></div></div><div class="sheet-in">${fn()}</div>`;
+  }
+  function viewMore() {
+    const row = (icon, act, title, sub, attr = '') => `<button class="row" data-act="${act}" ${attr}>${ICON[icon]}<span class="grow"><b>${title}</b><span class="nm">${sub}</span></span><span class="chev" aria-hidden="true">›</span></button>`;
+    if (state.tg === undefined && state.data) loadTg();
+    const tg = tgInfo(), [tone, head] = tgState(tg), m = (state.data || {}).market || {};
+    return `<div class="stack"><div class="menu">
+      ${row('search', 'page', 'ניתוח של מניה', 'כל מניה אמריקאית, לפי סימול', 'data-p="search"')}
+      ${row('market', 'page', 'שוק ועולם', esc(m.label ? `השוק עכשיו: ${m.label}` : 'מאקרו, מלחמות ומתיחות, מדינות'), 'data-p="market"')}
+      ${row('telegram', 'open-tgs', 'טלגרם', `<i class="sdot ${tone}" style="display:inline-block;margin-inline-end:5px"></i>${esc(head)}${tg && tg.at ? `, נקרא ${ago(tg.at)}` : ''}`)}
+      ${row('history', 'days', 'סריקות קודמות', 'כל הימים שנסרקו')}</div>
+      <div class="menu">
+      ${row('learn', 'page', 'מה המערכת למדה', 'איפה צדקה, איפה טעתה ומה השתנה', 'data-p="learn"')}
+      ${row('tests', 'page', 'הבדיקות על ההיסטוריה', 'השיטות שנבדקו, ומי עבר', 'data-p="tests"')}</div>
+      <div class="menu">
+      ${row('help', 'guide', 'איך קוראים את המכ״ם', 'הסבר קצר ומילון')}
+      ${row('gear', 'settings', 'הגדרות', 'חיבור לענן, התיק שלי, תצוגה, התקנה')}</div>
+      <p class="muted small" style="text-align:center;margin:4px 0 0">${esc(versionLine())}<br>כלי עזר לסינון ולמחקר. אף מערכת לא יודעת לחזות מניות בוודאות.</p></div>`;
+  }
+  function viewTests() {
+    const d = state.data;
+    if (!d) return '<div class="card empty">אין עדיין נתונים.</div>';
+    return `${researchCard(d)}${rulesCard(d)}${viewModel()}${learningCard(d)}${viewBacktest()}`;
+  }
+
+  // a page of the "more" menu got its data after it was opened
+  function refreshPage(p) { if (state.sheet && state.sheet.kind === 'page' && state.sheet.page === p) renderSheet(true); }
+  // the long research behind the method (results of 2010-2026, written once by the research run)
+  function researchCard(d) { return RESEARCH(d); }
+  const RESEARCH = () => '';
   // ------------------------------------------------------------------ views: market
   function viewMarket() {
     const d = state.data;
@@ -1428,15 +1666,14 @@
       const eff = (t.sectors || []).map((s) => ({ g: s.group, e: t.escalation * s.tilt })).filter((x) => Math.abs(x.e) >= 0.1)
         .sort((a, b) => Math.abs(b.e) - Math.abs(a.e)).slice(0, 4);
       return `<div style="display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)">
-        <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.he)}</b><span class="small" style="color:${col};font-weight:700">${word} · פי ${t.ratio.toFixed(1)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.he)}</b><span class="small" style="color:${col};font-weight:700">${word}, פי ${t.ratio.toFixed(1)}</span></div>
         <div class="track" style="position:relative" role="img" aria-label="פי ${t.ratio.toFixed(1)} מהרגיל"><i style="width:${w}%;background:${col}"></i>
           <span style="position:absolute;top:-3px;bottom:-3px;inset-inline-start:40%;width:2px;background:var(--ink-2)"></span></div>
         ${eff.length ? `<div class="chips">${eff.map((x) => `<span class="chip ${x.e > 0 ? 'good' : 'bad'}">${GROUP_HE[x.g] || x.g} ${x.e > 0 ? '↑' : '↓'}</span>`).join('')}</div>` : ''}
       </div>`;
     }).join('');
     return `<div class="stack">
-      ${state.demo ? banner('info', 'נתוני דמו', 'המספרים במסך הזה לדוגמה בלבד.') : ''}
-      <div class="card"><div class="eyebrow">מצב השוק</div><h2 class="${tone}" style="font:26px/1.2 var(--font-display);margin:4px 0 6px">${esc(m.label || '–')}</h2>
+      <div class="card"><div class="eyebrow">מצב השוק</div><h2 class="${tone}" style="font-size:24px;margin:4px 0 6px">${esc(m.label || '–')}</h2>
         <ul class="list">${(m.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
         ${m.risk_off ? '<p class="small" style="color:var(--bad);margin:8px 0 0">במצב בריחה מסיכון המערכת בוחרת פחות מניות ומחמירה בסף.</p>' : ''}</div>
       <div class="card"><h3>מלחמות ומתיחות</h3>
@@ -1444,11 +1681,9 @@
         ${themeRows || '<div class="empty">אין נתונים כרגע</div>'}</div>
       ${(d.countries || []).length ? `<div class="card"><h3>מדינות</h3><p class="muted small" style="margin:2px 0 6px">לחברות זרות שנסחרות בארה"ב ונבדקו היום</p>
         <ul class="list">${d.countries.map((c) => `<li>${esc(c.text[0])}${c.text[1] ? `<br><span style="color:var(--warn)">${esc(c.text[1])}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
-      ${tgStrip()}
-      <p class="muted small">מקורות: מאקרו – FRED · מלחמות ומתיחות – GDELT · מדינות – IMF והבנק העולמי${d.telegram ? ' · אזכורים בישראל – ערוצי טלגרם ציבוריים' : ''}.</p>
+      <p class="muted small">מקורות: FRED למאקרו, GDELT למלחמות ומתיחות, IMF והבנק העולמי למדינות.</p>
     </div>`;
   }
-
   // ------------------------------------------------------------------ views: performance
   // the simple rules checked on 5 years of history (8.15): each one's 10 top stocks of every week, against all stocks
   function rulesCard(d) {
@@ -1466,47 +1701,6 @@
       <ul class="list rules-list">${rows}</ul>
       <p class="small" style="margin:8px 0 0">${mt.passed ? `נבחר: "${esc(mt.label)}".` : 'אף כלל לא עבר את שתי התקופות, ולכן אף אחד לא בוחר מניות.'}</p></section>`;
   }
-  function viewPerf() {
-    const d = state.data;
-    if (!d) return state.loading ? loader() : '<div class="card empty">אין עדיין נתונים.</div>';
-    const p = d.paper || { n: 0 };
-    const lr = d.learning || {};
-    let paper;
-    if (!p.n) {
-      paper = '<div class="card empty"><h3>תיק מסחר על נייר</h3><p>המערכת "קונה" כל יום את המניות שבחרה ועוקבת אחריהן עם סטופ. התוצאות יופיעו כאן אחרי כמה ימי סריקה.</p></div>';
-    } else {
-      const tot = p.return_on_invested;
-      const openRows = (p.open_positions || []).map((x) => `<div class="row" style="cursor:default"><span class="grow"><span class="tk">${esc(x.ticker)}</span>
-          <span class="nm">${x.status === 'pending' ? 'תיפתח במחיר הפתיחה של יום המסחר הבא' : `כניסה ${price(x.entry)} · עכשיו ${price(x.last)} · סטופ ${price(x.stop)}${isNum(x.target) ? ` · יעד ${price(x.target)}` : ''}`}</span></span>
-          ${x.status === 'pending' ? '<span class="chip">ממתינה</span>' : `<span class="chip ${x.ret >= 0 ? 'good' : 'bad'}"><b>${pct(x.ret, 1, true)}</b></span>`}</div>`).join('');
-      const closedRows = (p.closed_positions || []).slice(0, 8).map((x) => `<div class="row" style="cursor:default"><span class="grow"><span class="tk">${esc(x.ticker)}</span>
-          <span class="nm">${dm(x.since)} עד ${dm(x.until)} · ${x.reason === 'stop' ? 'נסגרה בסטופ' : x.reason === 'gap' ? 'נפתחה בפער מתחת לסטופ' : x.reason === 'target' ? 'הגיעה ליעד' : 'נסגרה בסוף תקופת ההחזקה'}</span></span>
-          <span class="chip ${x.ret >= 0 ? 'good' : 'bad'}"><b>${pct(x.ret, 1, true)}</b></span></div>`).join('');
-      paper = `<div class="card"><h3>תיק מסחר על נייר</h3><p class="muted small" style="margin:2px 0 10px">מאז ${dmy(p.since)} · ${p.open} פתוחות · ${p.closed} נסגרו${p.pending ? ` · ${p.pending} ממתינות` : ''}</p>
-        <div class="duo"><div><div class="eyebrow">התיק</div><span class="big ${tot >= 0 ? 'up' : 'down'}">${pct(tot, 1, true)}</span></div>
-        <div><div class="eyebrow">S&P 500 באותה תקופה</div><span class="big" style="color:var(--ink-2)">${pct(p.spy_ret, 1, true)}</span></div></div>
-        <div class="chips" style="margin-top:10px"><span class="chip">עסקאות מרוויחות <b>${pct(p.win_rate)}</b></span><span class="chip">רווח ממוצע <b>${pct(p.avg_win, 1, true)}</b></span><span class="chip">הפסד ממוצע <b>${pct(p.avg_loss, 1, true)}</b></span></div>
-        ${openRows ? `<div class="eyebrow" style="margin-top:14px">פוזיציות פתוחות</div><div class="rows">${openRows}</div>` : ''}
-        ${closedRows ? `<div class="eyebrow" style="margin-top:14px">נסגרו לאחרונה</div><div class="rows">${closedRows}</div>` : ''}</div>`;
-    }
-    let learn;
-    if (!lr.n) {
-      learn = '<div class="card"><h3>מה עובד?</h3><p class="muted">אחרי 30 יום המערכת בודקת כל המלצה מול מה שקרה בפועל, ומכיילת לבד את המשקל של כל אות. התוצאות יופיעו כאן.</p></div>';
-    } else {
-      const pk = lr.picks || {}, al = lr.all || {};
-      learn = `<div class="card"><h3>מה עובד?</h3><p class="muted small" style="margin:2px 0 10px">${lr.n} המלצות נבדקו מול התוצאה ${lr.horizon || 30} יום אחרי. ביצועים עודפים = מעבר ל־S&P 500.</p>
-        <div class="duo"><div><div class="eyebrow">המניות שנבחרו</div><span class="big sm ${pk.avg_excess >= 0 ? 'up' : 'down'}">${pct(pk.avg_excess, 1, true)}</span><span class="muted small">ניצחו את המדד ב־${pct(pk.hit_rate)} מהמקרים</span></div>
-        <div><div class="eyebrow">כל המניות שנבדקו</div><span class="big sm" style="color:var(--ink-2)">${pct(al.avg_excess, 1, true)}</span><span class="muted small">לשם השוואה</span></div></div>
-        <div class="chips" style="margin:10px 0"><span class="chip">עלו 30%+ בשלב כלשהו: <b>${pct(pk.explosive_rate)}</b> מהבחירות</span><span class="chip">לעומת <b>${pct(al.explosive_rate)}</b> מכל המניות</span></div>
-        <div class="eyebrow" style="margin:6px 0 4px">כמה כל אות הקדים את התוצאה (מתאם)</div>
-        ${divHead('הטעה', 'עזר')}
-        ${(lr.signals || []).map((s) => divRow(s.label, Math.max(-1, Math.min(1, s.ic / 0.2)), (s.ic >= 0 ? '+' : '') + s.ic.toFixed(2), s.factor ? `משקל ×${s.factor.toFixed(2)}` : '')).join('')}
-        <p class="muted small" style="margin:8px 0 0">אות שעזר מקבל משקל גבוה יותר בציון, אות שהטעה מקבל משקל נמוך יותר. הבדיקה המלאה, לפי תוכנית המסחר עצמה – בלשונית למידה.</p>
-        <button class="btn small ghost" style="margin-top:8px" data-tab="learn">מה למדתי</button></div>`;
-    }
-    return `<div class="stack">${qualityMeter()}${state.demo ? banner('info', 'נתוני דמו', 'הביצועים במסך הזה מחושבים על שוק מדומה ואינם אומרים דבר על השוק האמיתי.') : ''}${rulesCard(d)}${viewModel()}${paper}${learn}${viewBacktest()}</div>`;
-  }
-
   // the model tournament: each candidate on period A (used to choose) and period B (the final, untouched check)
   function tournament(md) {
     const v = md.validation || {};
@@ -1537,7 +1731,6 @@
       ${ps.map(row).join('')}
       <p class="muted small" style="margin:6px 0 0">הבחירה נעשית בתקופה א׳ בלבד. תוכנית חדשה מחליפה את הקודמת רק אם ניצחה אותה גם בבדיקה הסופית, ב־0.2% לחודש לפחות. רווח לחודש = העסקה הממוצעת חלקי ימי ההחזקה, כי כסף שמשתחרר מוקדם עובד שוב.</p></div>`;
   }
-
   function viewModel() {
     if (state.model === undefined) { loadModel(); return `<div class="card"><h3>מודל הסיכוי</h3><p class="muted">טוען…</p></div>`; }
     const run = cloudReady() ? '<button class="btn small ghost" data-run="train">אמן מחדש</button>' : '';
@@ -1583,7 +1776,7 @@
       ? `<span class="chip ${y.top_ret > y.base_ret ? 'good' : 'bad'}">${y.year}: <b>${pct(y.top_ret, 1, true)}</b> מול ${pct(y.base_ret, 1, true)}</span>`
       : `<span class="chip ${y.top > y.base ? 'good' : 'bad'}">${y.year}: <b>${pct(y.top)}</b> מול ${pct(y.base)}</span>`;
     return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>מודל הסיכוי</h3>${run}</div>
-      <p class="muted small" style="margin:2px 0 10px">אומן ב־${dmy(md.trained)}${md.demo ? ' · דמו' : ''} · ${md.n_tickers} מניות · ${md.years} שנים · ${Number(md.n_rows || 0).toLocaleString('en-US')} תצפיות</p>
+      <p class="muted small" style="margin:2px 0 10px">אומן ב־${dmy(md.trained)}${md.demo ? ', דמו' : ''}: ${md.n_tickers} מניות, ${md.years} שנים, ${Number(md.n_rows || 0).toLocaleString('en-US')} תצפיות</p>
       ${outdated ? banner('info', 'מודל חדש בדרך', 'המודל השמור עונה על השאלה הקודמת, ולכן הוא לא בשימוש עד שהאימון החדש יסתיים.') : ''}
       ${passed ? '' : banner('warn', 'המודל לא עבר את הבדיקה', v.candidates ? 'כדי לעבור, המניות שהמודל בוחר צריכות להרוויח יותר מכל המניות גם בתקופת הבחירה וגם בבדיקה הסופית. זה לא קרה, ולכן הוא לא משפיע כרגע על הציונים. הוא יאומן מחדש לבד בעוד חודש.' : 'בשנים שהוא לא ראה, העסקאות שהוא בחר לא היו טובות מהממוצע (בכסף או באחוז ההצלחה), ולכן הוא לא משפיע כרגע על הציונים. הוא יאומן מחדש לבד בעוד חודש.')}
       ${tournament(md)}
@@ -1610,9 +1803,8 @@
   async function loadModel() {
     const md = await getJSON(state.demo ? 'demo/model.json' : 'model.json');
     state.model = md || null;
-    if (state.tab === 'perf' || state.tab === 'today') render();
+    refreshPage('tests');
   }
-
   function viewBacktest() {
     if (state.backtest === undefined) { loadBacktest(); return `<div class="card"><h3>בדיקה לאחור</h3><p class="muted">טוען…</p></div>`; }
     const run = cloudReady() ? '<button class="btn small ghost" data-run="backtest">הרץ בדיקה לאחור</button>' : '';
@@ -1622,7 +1814,7 @@
     const eq = (m.eq || []).map((x) => x - 1), sp = (m.spy_eq || []).map((x) => x - 1);
     const good = m.ic_mean > 0.02 && (m.ic_t || 0) > 2;
     return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>בדיקה לאחור</h3>${run}</div>
-      <p class="muted small" style="margin:2px 0 10px">${dmy(bt.date)}${bt.demo ? ' · דמו' : ''} · ${bt.n_tickers} מניות · ${(m.years || 0).toFixed(1)} שנים · ${m.trades} עסקאות</p>
+      <p class="muted small" style="margin:2px 0 10px">${dmy(bt.date)}${bt.demo ? ', דמו' : ''}: ${bt.n_tickers} מניות, ${(m.years || 0).toFixed(1)} שנים, ${m.trades} עסקאות</p>
       <div class="duo"><div><div class="eyebrow">תשואה שנתית</div><span class="big sm ${m.cagr >= m.spy_cagr ? 'up' : 'down'}">${pct(m.cagr, 1, true)}</span></div>
       <div><div class="eyebrow">S&P 500</div><span class="big sm" style="color:var(--ink-2)">${pct(m.spy_cagr, 1, true)}</span></div></div>
       <div class="legend" style="margin:10px 0 4px"><span><i></i>האסטרטגיה</span><span><i class="dash"></i>S&P 500</span></div>
@@ -1635,9 +1827,8 @@
   async function loadBacktest() {
     const bt = state.demo ? await getJSON('demo/backtest.json') : (await getJSON('backtest.json'));
     state.backtest = bt || null;
-    if (state.tab === 'perf') render();
+    refreshPage('tests');
   }
-
   // ------------------------------------------------------------------ views: self-review (what it learned)
   const WHY_NOT = {
     upside: 'ציון הפוטנציאל נמוך מהסף', risk: 'ציון הסיכון גבוה מהסף', edge: 'ברמת הסיכוי שלה עסקאות הפסידו בבדיקה',
@@ -1657,7 +1848,8 @@
   async function loadReview() {
     const rv = await getJSON(state.demo ? 'demo/review.json' : 'review.json');
     state.review = rv || null;
-    if (state.tab === 'learn' || state.tab === 'results' || state.tab === 'perf') render();
+    if (state.tab === 'results' || state.tab === 'radar') { if (!state.sheet) render(); else state.stale = true; }
+    if (state.sheet && (state.sheet.kind === 'detail' || (state.sheet.kind === 'page' && state.sheet.page === 'learn'))) renderSheet(true);
   }
   function reviewHow() {
     return `<div class="card"><h3>איך המערכת בודקת את עצמה</h3><ul class="list">
@@ -1674,7 +1866,7 @@
     const list = (title, xs) => (xs || []).length ? `<span class="eyebrow">${title}</span><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     return `<div class="pm"><div class="pm-top"><span class="tk">${esc(p.ticker)}</span><span class="chip ${tone}">${lbl}</span><b class="${p.ret >= 0 ? 'up' : 'down'}">${pct(p.ret, 1, true)}</b></div>
       <div class="pm-head">${esc(p.head)}</div>
-      <div class="muted small">${dm(p.entry_date)} עד ${dm(p.exit_date)}${isNum(p.spy) ? ` · S&P 500 באותם ימים ${pct(p.spy, 1, true)}` : ''}${isNum(p.prob) ? ` · הסיכוי שהראיתי ${pct(p.prob)}` : ''}</div>
+      <div class="muted small">${dm(p.entry_date)} עד ${dm(p.exit_date)}${isNum(p.spy) ? `, S&P 500 באותם ימים ${pct(p.spy, 1, true)}` : ''}${isNum(p.prob) ? `, הסיכוי שהראיתי ${pct(p.prob)}` : ''}</div>
       ${list('מה אמרתי', p.said)}${list(p.verdict === 'wrong' ? 'למה טעיתי' : 'הערה', p.causes)}</div>`;
   }
   function lessonItem(x) {
@@ -1695,7 +1887,7 @@
       return `<div class="stack">${banner('info', 'הביקורת העצמית מתחילה מהסריקה הבאה', 'מהסריקה הראשונה אחרי העדכון כל המלצה נשמרת עם מה שחזיתי עליה, ונבדקת אחרי כחודש מול מה שקרה באמת.')}${reviewHow()}</div>`;
     }
     const c = rv.counts || {}, s = rv.score || {}, fin = rv.final || {}, cal = rv.calibration || {};
-    const head = `<div class="card"><h3>מה למדתי</h3><p class="muted small" style="margin:2px 0 10px">נכון ל־${dmy(rv.date)} · ${N(c.ideas || 0)} מניות נשמרו מאז ${N(dm(c.first || rv.date))} · ${N(c.graded || 0)} כבר נבדקו מול התוצאה</p>
+    const head = `<div class="card"><h3>מה למדתי</h3><p class="muted small" style="margin:2px 0 10px">נכון ל־${dmy(rv.date)}: ${N(c.ideas || 0)} מניות נשמרו מאז ${N(dm(c.first || rv.date))}, ${N(c.graded || 0)} מהן כבר נבדקו מול התוצאה</p>
       <ul class="concl">${(rv.conclusions || []).map((x) => `<li class="${esc(x.tone)}">${esc(x.text)}</li>`).join('')}</ul></div>`;
     let score = '';
     if (s.n) {
@@ -1735,7 +1927,7 @@
     const fac = rv.factors || {};
     const sigCard = sigs.length ? `<div class="card"><h3>אילו אותות עזרו ואילו הטעו</h3><p class="muted small" style="margin:2px 0 8px">מתאם בין ציון האות לתוצאה אחרי חודש, בין המניות שבדקתי באותו יום. 0 = לא עוזר.</p>
       ${divHead('הטעה', 'עזר')}${sigs.map((x) => divRow(x.label, Math.max(-1, Math.min(1, x.ic / 0.2)), (x.ic >= 0 ? '+' : '') + x.ic.toFixed(2),
-        `${x.n} מניות${isNum(fac[x.key]) ? ` · משקל ×${fac[x.key].toFixed(2)}` : ''}${x.verdict === 'helped' ? ' · עוזר' : x.verdict === 'misled' ? ' · מטעה' : ''}`)).join('')}</div>` : '';
+        `${x.n} מניות${isNum(fac[x.key]) ? `, משקל ×${fac[x.key].toFixed(2)}` : ''}${x.verdict === 'helped' ? ', עוזר' : x.verdict === 'misled' ? ', מטעה' : ''}`)).join('')}</div>` : '';
     const les = rv.lessons || [];
     const conds = (rv.conditions || []).filter((x) => isNum(x.diff) && x.n >= 10);
     const condCard = les.length || conds.length ? `<div class="card"><h3>לקחים</h3>
@@ -1749,7 +1941,24 @@
     const logCard = log.length ? `<div class="card"><h3>מה שיניתי ומתי</h3><ul class="log">${log.slice(0, 20).map((x) => `<li><span class="when">${dm(x.date)}</span><span>${esc(x.text)}</span></li>`).join('')}</ul></div>` : '';
     return `<div class="stack">${demo}${head}${score}${calib}${pmCard}${sigCard}${condCard}${filtCard}${logCard}${reviewHow()}</div>`;
   }
-
+  // the check of every signal 30 days after
+  function learningCard(d) {
+    const lr = d.learning || {};
+    if (!lr.n) {
+      return '<div class="card"><h3>מה עובד?</h3><p class="muted">אחרי 30 יום המערכת בודקת כל המלצה מול מה שקרה בפועל, ומכיילת לבד את המשקל של כל אות. התוצאות יופיעו כאן.</p></div>';
+    } else {
+      const pk = lr.picks || {}, al = lr.all || {};
+      return `<div class="card"><h3>מה עובד?</h3><p class="muted small" style="margin:2px 0 10px">${lr.n} המלצות נבדקו מול התוצאה ${lr.horizon || 30} יום אחרי. ביצועים עודפים = מעבר ל־S&P 500.</p>
+        <div class="duo"><div><div class="eyebrow">המניות שנבחרו</div><span class="big sm ${pk.avg_excess >= 0 ? 'up' : 'down'}">${pct(pk.avg_excess, 1, true)}</span><span class="muted small">ניצחו את המדד ב־${pct(pk.hit_rate)} מהמקרים</span></div>
+        <div><div class="eyebrow">כל המניות שנבדקו</div><span class="big sm" style="color:var(--ink-2)">${pct(al.avg_excess, 1, true)}</span><span class="muted small">לשם השוואה</span></div></div>
+        <div class="chips" style="margin:10px 0"><span class="chip">עלו 30%+ בשלב כלשהו: <b>${pct(pk.explosive_rate)}</b> מהבחירות</span><span class="chip">לעומת <b>${pct(al.explosive_rate)}</b> מכל המניות</span></div>
+        <div class="eyebrow" style="margin:6px 0 4px">כמה כל אות הקדים את התוצאה (מתאם)</div>
+        ${divHead('הטעה', 'עזר')}
+        ${(lr.signals || []).map((s) => divRow(s.label, Math.max(-1, Math.min(1, s.ic / 0.2)), (s.ic >= 0 ? '+' : '') + s.ic.toFixed(2), s.factor ? `משקל ×${s.factor.toFixed(2)}` : '')).join('')}
+        <p class="muted small" style="margin:8px 0 0">אות שעזר מקבל משקל גבוה יותר בציון, אות שהטעה מקבל משקל נמוך יותר. הבדיקה המלאה, לפי תוכנית המסחר עצמה – בלשונית למידה.</p>
+        </div>`;
+    }
+  }
   // ------------------------------------------------------------------ views: search
   function viewSearch() {
     const d = state.data || { results: [] };
@@ -1774,7 +1983,7 @@
         <p class="muted small" style="margin:0">לדוגמה: ESLT (אלביט), TEVA (טבע), NVDA (אנבידיה). מניות שנבדקו בסריקה האחרונה נפתחות מיד.</p>
       </form>
       ${msgHtml}
-      ${picks.length ? `<div class="section-title"><h2>מהסריקה האחרונה</h2></div><div class="chips">${picks.map((r) => `<button class="chip" style="border:0;cursor:pointer" data-sym="${esc(r.ticker)}" data-act="find"><b class="tk">${esc(r.ticker)}</b></button>`).join('')}</div>` : ''}
+      ${picks.length ? `<div class="section-title"><h2>מהסריקה האחרונה</h2></div><div class="chips">${picks.map((r) => `<button class="btn small ghost" data-sym="${esc(r.ticker)}" data-act="find"><b class="tk">${esc(r.ticker)}</b></button>`).join('')}</div>` : ''}
       ${prev.length ? `<div class="section-title"><h2>ניתוחים קודמים</h2></div><div class="card rows">${prev.map((t) => `<button class="row" data-act="find" data-sym="${esc(t.ticker)}">
         <span class="grow"><span class="tk">${esc(t.ticker)}</span><span class="nm">${esc(t.name)}</span></span><span class="muted small">${dmy(t.date)}</span></button>`).join('')}</div>` : ''}
     </div>`;
@@ -1782,7 +1991,7 @@
   async function loadTickerIndex() {
     const idx = await getJSON(state.demo ? 'demo/tickers/index.json' : 'tickers/index.json');
     state.tickers = (idx && idx.tickers) || [];
-    if (state.tab === 'search') render();
+    refreshPage('search');
   }
   async function findTicker(sym) {
     sym = String(sym || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
@@ -1791,13 +2000,12 @@
     if (!sym) return;
     const res = (state.data && state.data.results) || [];
     const i = res.findIndex((r) => r.ticker === sym);
-    if (i >= 0) { openDetail(res[i], scanCtx()); upgradeToFresh(res[i]); return; }
+    if (i >= 0) { openDetail(res[i], scanCtx(), !!state.sheet); upgradeToFresh(res[i]); return; }
     const f = await loadFresh(sym);
-    if (f) { openDetail(f.result, tickerCtx(f)); return; }
+    if (f) { openDetail(f.result, tickerCtx(f), !!state.sheet); return; }
     state.searchMsg = { kind: 'missing', sym };
-    render();
+    if (state.sheet && state.sheet.kind === 'page' && state.sheet.page === 'search') renderSheet(true); else openPage('search');
   }
-
   // ------------------------------------------------------------------ detail sheet
   function openDetail(r, ctx, replace) {
     state.sheet = { kind: 'detail', r, ctx, period: 63 };
@@ -1827,7 +2035,7 @@
         ${isNum(lv.ret) ? `<div class="hist-row"><span>עסקה ממוצעת</span><b class="${lv.ret > 0 ? 'up' : 'down'}">${pct(lv.ret, 1, true)}</b></div>` : ''}
         <p class="muted small" style="margin:6px 0 0">לפי ${N(lv.n)} המלצות שלי שכבר הסתיימו.${fixed ? ` הסיכוי למעלה תוקן לפי זה (המודל לבדו אמר ${N(pct(r.prob_model))}).` : ''}</p></div>`;
     }
-    out += `<p class="muted small" style="margin:8px 0 0">זה סיכוי, לא הבטחה. גם כשהסיכוי טוב, לרוב המניה לא תגיע ליעד, ולכן הסטופ וגודל הפוזיציה חשובים. הסטופ והיעד מחושבים ממחיר הסגירה האחרון. אם קונים במחיר אחר, שמור על אותו מרחק. איך המודל נבדק – בלשונית ביצועים.</p>`;
+    out += `<p class="muted small" style="margin:8px 0 0">זה סיכוי, לא הבטחה. גם כשהסיכוי טוב, לרוב המניה לא תגיע ליעד, ולכן הסטופ וגודל הפוזיציה חשובים. הסטופ והיעד מחושבים ממחיר הסגירה האחרון. אם קונים במחיר אחר, שמור על אותו מרחק. איך המודל נבדק: במסך "הבדיקות על ההיסטוריה".</p>`;
     return out;
   }
 
@@ -1838,144 +2046,52 @@
     const size = 'הכמות נקבעת כך שפגיעה בסטופ תעלה אחוז קבוע מהתיק.';
     const chosen = state.data && state.data.plan && state.data.plan.key && state.data.plan.key !== 'base' ? ' התוכנית הזו נבחרה כי ניצחה את התוכנית הקודמת גם בבדיקה על היסטוריה.' : '';
     if (pl.trail_atr) {
-      return `הסטופ מתחיל לפי התנודה הרגילה של המניה ועולה יחד עם המחיר: תמיד ${pl.trail_atr} תנודות יומיות מתחת למחיר הסגירה הגבוה ביותר מאז הכניסה. ${pl.target ? 'יש גם יעד.' : 'אין יעד – נותנים לרווח לרוץ.'} ${size} אם הסטופ לא נפגע תוך ${span} – יוצאים.${chosen}`;
+      return `הסטופ מתחיל לפי התנודה הרגילה של המניה ועולה יחד עם המחיר: תמיד ${pl.trail_atr} תנודות יומיות מתחת למחיר הסגירה הגבוה ביותר מאז הכניסה. ${pl.target ? 'יש גם יעד.' : 'אין יעד: נותנים לרווח לרוץ.'} ${size} אם הסטופ לא נפגע תוך ${span}, יוצאים.${chosen}`;
     }
     if (!pl.target) {
       return `סטופ חירום רחוק (${pl.stop_atr || 5} תנודות יומיות מתחת למחיר), בלי יעד. ${size} יוצאים אחרי ${span}.${chosen}`;
     }
     const rr = isNum(pl.target_pct) && isNum(pl.stop_pct) && pl.stop_pct ? Math.round(-pl.target_pct / pl.stop_pct * 10) / 10 : 3;
-    return `הסטופ נקבע לפי התנודה הרגילה של המניה (${pl.stop_atr || 2.5} תנודות יומיות ממוצעות), והיעד פי ${rr} מהמרחק לסטופ. ${size} אם לא הגיעה לאף אחד מהם תוך ${span} – יוצאים.${chosen}`;
+    return `הסטופ נקבע לפי התנודה הרגילה של המניה (${pl.stop_atr || 2.5} תנודות יומיות ממוצעות), והיעד פי ${rr} מהמרחק לסטופ. ${size} אם לא הגיעה לאף אחד מהם תוך ${span}, יוצאים.${chosen}`;
   }
   // the deal text starts with its own label ("בתהליך רכישה: ..."), which the banner title already shows
   const dealBody = (deal) => String(deal.text || '').replace(new RegExp('^' + String(deal.short || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:\\s*'), '');
-  function viewDetail() {
-    const { r, ctx, period } = state.sheet;
-    const dates = ctx.spark_dates || [];
-    const closes = r.closes || [];
-    const n = Math.min(period, closes.length);
-    const v = closes.slice(-n), dts = dates.slice(-n);
-    const chg = changeOver(closes, n - 1);
-    const [rc, rl] = riskLevel(r.risk);
-    const plan = sizePlan(r);
-    const z = mySizing();
-    const facts = [
-      ['מחיר אחרון', price(r.price)],
-      plan.stop ? ['סטופ מוצע', `${price(plan.stop)} (${pct(plan.stop_pct)})`] : null,
-      plan.target ? ['יעד מוצע', `${price(plan.target)} (${pct(plan.target_pct, 0, true)})`] : null,
-      isNum(plan.shares) && plan.stop ? ['כמות מוצעת', plan.shares ? `${plan.shares} מניות` : 'אפילו מניה אחת חורגת מהסיכון'] : null,
-      plan.value ? ['שווי הפוזיציה', money(plan.value)] : null,
-      plan.risk_amount ? ['הפסד מקסימלי בסטופ', money(plan.risk_amount)] : null,
-      isNum(r.move_3m) ? ['תנודה טיפוסית ל־3 חודשים', `±${pct(r.move_3m)}`] : null,
-      isNum(r.market_cap) ? ['שווי שוק', money(r.market_cap)] : null,
-      r.earnings_date ? ['דוח רבעוני הבא', dmy(r.earnings_date)] : null,
-      isNum(r.model_pct) ? ['דירוג המודל היום', `${pct(Math.max(0.001, 1 - r.model_pct), 1)} העליונים`] : null,
-    ].filter(Boolean);
-    const links = !ctx.demo && /^[A-Z][A-Z0-9.\-]*$/.test(r.ticker) ? `<div class="links">
-      <a class="btn small ghost" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.ticker)}" target="_blank" rel="noopener">Yahoo Finance</a>
-      <a class="btn small ghost" href="https://www.tradingview.com/symbols/${encodeURIComponent(r.ticker)}/" target="_blank" rel="noopener">TradingView</a>
-      <a class="btn small ghost" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(r.ticker)}" target="_blank" rel="noopener">Finviz</a></div>` : '';
-    return `<div class="sheet-bar"><div class="topbar-in">
-        <button class="icon-btn" data-act="close" aria-label="חזרה">${ICON.back}</button>
-        <div class="brand"><h1 class="tk" style="font:600 19px/1 var(--font-data)">${esc(r.ticker)}</h1></div>
-        ${saveBtn(r, true)}
-      </div></div>
-      <div class="sheet-in">
-        ${ctx.demo ? banner('info', 'מניה בדויה (דמו)', 'כל הנתונים כאן לדוגמה בלבד.') : ''}
-        ${freshBanner()}
-        ${r.deal ? banner(r.exclude ? 'bad' : 'warn', r.exclude ? `${r.deal.short}: לא נבחרת` : r.deal.short, dealBody(r.deal)) : r.exclude ? banner('bad', `${r.exclude}: לא נבחרת`, '') : ''}
-        ${r.lesson ? banner('warn', 'לא נבחרה בגלל לקח שלמדתי', `${r.lesson.text}: בבדיקה העצמית מצאתי שמניות כאלה מפסידות אצלי, ולכן היא לא נבחרת. הפרטים בלשונית למידה.`) : ''}
-        ${!ctx.single && !r.pick && !r.lesson && WHY_NOT[r.why_not] ? `<p class="muted small" style="margin:0">לא נבחרה היום: ${esc(WHY_NOT[r.why_not])}.</p>` : ''}
-        <div class="d-head"><div class="grow"><div class="nm">${esc(r.name)}</div>
-          <div class="muted small">${esc([r.sector, r.industry, r.country].filter(Boolean).join(' · '))}</div>
-          <div class="price-line"><span class="px">${price(r.price)}</span><span class="chg ${chg >= 0 ? 'up' : 'down'}">${pct(chg, 1, true)}</span></div></div></div>
-        ${refreshBlock(r, ctx)}
-        ${notesCard(r, ctx)}
-        <div class="card"><div class="rings">${ring(r.upside, 'var(--accent)', 'פוטנציאל עלייה', true)}${ring(r.risk, riskColor(r.risk), `סיכון ${rl}`, true)}
-          <div class="small muted" style="align-self:center;flex:1;min-width:0">פוטנציאל: כמה אותות מצביעים לעלייה (50 = ניטרלי, לא אחוז סיכוי). סיכון: תנודתיות, אירועים קרובים ומצב השוק.</div></div></div>
-        ${checklistCard(r, ctx)}
-        ${isNum(r.prob) && r.prob_base ? `<div class="card"><h3>מודל הסיכוי</h3>${probLine(r)}${probExplain(r)}</div>` : ''}
-        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3>מחיר</h3>
-          <div class="seg" role="group" aria-label="תקופה">${[[21, 'חודש'], [63, '3 חודשים'], [130, '6 חודשים']].map(([p, l]) => `<button data-period="${p}" aria-pressed="${p === period}">${l}</button>`).join('')}</div></div>
-          ${chartSlot('chart', { series: [{ v, color: 'var(--accent)', area: true, name: '' }], refs: [plan.stop ? { y: plan.stop, label: 'סטופ', color: 'var(--bad)' } : null, plan.target ? { y: plan.target, label: 'יעד', color: 'var(--good)' } : null].filter(Boolean), height: 210, tip: true,
-            fmtY: (t) => (t >= 100 ? t.toFixed(0) : t.toFixed(t >= 10 ? 1 : 2)), fmtTip: (x) => price(x), fmtX: (i, full) => (full ? dmy(dts[i]) : dm(dts[i] || '')), label: `גרף מחיר ${r.ticker}` })}
-          ${plan.stop ? `<div class="legend" style="margin-top:6px"><span><i></i>מחיר</span><span><i class="dash" style="border-top-color:var(--bad)"></i>סטופ מוצע</span>${plan.target ? '<span><i class="dash" style="border-top-color:var(--good)"></i>יעד מוצע</span>' : ''}</div>` : ''}</div>
-        ${(r.pros || []).length ? `<div class="card"><h3>למה נבחרה</h3><ul class="list pros">${r.pros.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
-        ${(r.cons || []).length ? `<div class="card"><h3>שים לב</h3><ul class="list cons">${r.cons.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
-        ${tgCard(r)}
-        <div class="card"><h3>תוכנית מוצעת</h3><p class="muted small" style="margin:2px 0 10px">${esc(planText(r.plan))}</p>
-          <div class="facts">${facts.map(([k, val]) => `<div class="fact"><div class="k">${esc(k)}</div><div class="v">${esc(val)}</div></div>`).join('')}</div>
-          ${plan.stop ? `<p class="muted small" style="margin:10px 0 0">הכמות מחושבת לפי תיק של ${N(money(z.account))} וסיכון של ${N(z.risk + '%')} לעסקה${z.custom ? '' : ' (ברירת מחדל)'}. <button class="linkish" data-act="settings-sizing">שינוי</button></p>` : ''}</div>
-        <div class="card"><h3>כל האותות</h3><p class="muted small" style="margin:2px 0 8px">כל אות מקבל ציון בין שלילי לחיובי. אותות בלי נתונים לא מוצגים.</p>
-          ${divHead('שלילי', 'חיובי')}${(r.signals || []).map((s) => divRow(s.label, s.score, (s.score >= 0 ? '+' : '') + s.score.toFixed(2))).join('')}</div>
-        ${(r.news || []).length ? `<div class="card news"><h3>כותרות אחרונות</h3><p class="muted small" style="margin:2px 0 6px">הכותרות המקוריות, באנגלית</p>
-          ${r.news.map((x) => x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"><span class="lbl">${esc(x.label || '')}</span>${esc(x.title)}</a>` : `<a><span class="lbl">${esc(x.label || '')}</span>${esc(x.title)}</a>`).join('')}</div>` : ''}
-        ${links}
-        <p class="muted small">נותח ב־${dmy(ctx.date)} · כיסוי נתונים ${pct(r.coverage)} · כלי עזר למחקר, לא ייעוץ השקעות.</p>
-      </div>`;
-  }
-
-  // ------------------------------------------------------------------ guide: how to read the app and what to do with it
-  function openGuide() {
-    store.set('seen', APP_VERSION);
-    if (state.sheet) { state.sheet = { kind: 'guide' }; renderSheet(); pushSheet(true); } else { state.sheet = { kind: 'guide' }; renderSheet(); pushSheet(); }
-    render();
-  }
+  // ------------------------------------------------------------------ guide: how to read the scope
+  function openGuide() { store.set('seen', APP_VERSION); openPage('guide'); if (state.tab === 'radar') { const s = state.sheet; state.sheet = null; render(); state.sheet = s; } }
   function viewGuide() {
     const li = (b, t) => `<li><b>${esc(b)}</b> ${esc(t)}</li>`;
-    return `<div class="sheet-bar"><div class="topbar-in"><button class="icon-btn" data-act="close" aria-label="חזרה">${ICON.back}</button>
-        <div class="brand"><h1>איך קוראים את הרדאר</h1></div></div></div>
-      <div class="sheet-in guide">
-        <div class="card"><h3>ארבעה דברים בכל מניה</h3><ul class="list">
-          <li>הרדאר עונה על שאלה אחת: אצל אילו מניות יש היום הכי הרבה סימנים שמצביעים על עלייה. הוא לא עונה על "האם היא תעלה".</li>
-          ${li('פוטנציאל:', 'כמה סימנים מסכימים ביניהם. 50 = ניטרלי. מתחת ל־60 מניה לא נבחרת.')}
-          ${li('סיכון:', 'כמה המניה קופצת. סיכון גבוה אומר שגם הירידות יהיו חדות.')}
-          ${li('הסיבות:', 'במילים, למשל "מנהלים קנו מניות מכספם הפרטי". סיבה שלא ברורה – שואלים עליה.')}
-          ${li('סטופ:', 'המחיר שבו מודים שהרעיון לא עבד ויוצאים. בלי סטופ אין תוכנית.')}
-          <li>הנתון החשוב ביותר נמצא בראש המסך: האם הבחירות של הרדאר מנצחות את S&amp;P 500. אם אחרי כמה חודשים לא – אין לו יתרון, ועדיף מדד.</li></ul></div>
-        <div class="card"><h3>בקצרה</h3><ul class="list">
-          <li>כל בוקר המערכת עוברת על כ־6,000 מניות אמריקאיות ומשאירה עד 10. היא מסננת, היא לא יודעת לחזות.</li>
-          <li>הכרטיס העליון במסך הראשי אומר אם המערכת כבר הוכיחה שהיא מנצחת את S&amp;P 500. כל עוד לא, הרשימה היא לבדיקה ולמעקב בתיק הנייר, לא לקנייה.</li>
-          <li>כל עסקה, גם על נייר: סטופ מראש, כמות לפי החישוב, ויציאה ביעד, בסטופ או אחרי 3 חודשים.</li></ul></div>
-        <div class="card"><h3>הכרטיס של מניה</h3><ul class="list">
-          ${li('פוטנציאל (העיגול, 0 עד 100):', 'כמה מהאותות מצביעים לעלייה, בשקלול הביטחון בכל אחד. 50 = ניטרלי. מתחת ל־60 מניה לא נבחרת. כשמודל הסיכוי עבר את הבדיקה, הוא בוחר מבין המניות שעברו את הסף. זה לא אחוז סיכוי.')}
-          ${li('תוצאה צפויה לעסקה:', 'מה הרוויחה בממוצע עסקה במניות שעמדו באותו מקום בדירוג של המודל, בבדיקה על שנים שהוא לא ראה, מתוקן לפי מה שקרה בפועל להמלצות של המערכת. לידה – הממוצע של כל המניות.')}
-          ${li('הגרף והאחוז לידו:', 'המחיר ב־3 החודשים האחרונים. קפיצה חדה בסוף הגרף שאחריה קו שטוח היא סימן מוכר להצעת רכישה.')}
-          ${li('נקודות ירוקות:', 'הסיבות העיקריות שהמניה עלתה בסינון.')}
-          ${li('שים לב:', 'האזהרה החשובה ביותר נגד המניה.')}
-          ${li('סיכון (0 עד 100):', 'תנודתיות, אירועים קרובים כמו דוח רבעוני, מחיר מתוח ומצב השוק. עד 35 נמוך, מ־60 גבוה.')}
-          ${li('מחיר:', 'מחיר הסגירה האחרון בסריקה.')}
-          ${li('סטופ:', 'המחיר שבו יוצאים בהפסד. הוא נקבע לפי התנודה הרגילה של המניה: 2.5 תנודות יומיות ממוצעות מתחת למחיר.')}
-          ${li('יעד:', 'פי 3 מהמרחק לסטופ. סטופ 10% מתחת למחיר = יעד 30% מעליו.')}
-          ${li('בדיקה לפני כניסה:', 'רשימה אוטומטית של סיבות לוותר: עסקת רכישה, דוח קרוב, מחיר יעד של אנליסטים מתחת למחיר, מחיר מתוח, הנפקה. הפירוט במסך המניה.')}
-          ${li('סיכוי להגיע ליעד:', 'מופיע בשורה הקטנה, רק כשמודל הסיכוי עבר את הבדיקה על שנים שלא ראה. המודל בוחר לפי הרווח הצפוי ולא לפי הסיכוי להגיע ליעד, ולכן מניה נבחרת יכולה להגיע ליעד בתדירות רגילה ועדיין להרוויח יותר.')}</ul></div>
-        <div class="card"><h3>הפס שמעל הרשימה</h3><ul class="list">
-          ${li('שוק ניטרלי, חיובי או שלילי:', 'מצב הכלכלה והשוק: ריבית, אינפלציה, אבטלה ומדד הפחד VIX. במצב שלילי המערכת בוחרת פחות מניות ומחמירה בסף.')}
-          ${li('נושא · פי X:', 'כמה מדברים בעולם על הנושא בשבוע האחרון לעומת החודשיים שלפניו. "מתקפות סייבר · פי 1.5" = פי 1.5 מהרגיל, וזה מעלה מעט את הציון של ענפים שנהנים מזה. לחיצה פותחת את לשונית השוק.')}</ul></div>
-        <div class="card"><h3>מה עושים עם זה</h3><ol class="steps">
-          <li>מסתכלים על הכרטיס העליון. אם המערכת עוד לא הוכיחה יתרון, עוקבים רק בתיק הנייר.</li>
-          <li>פותחים מניה ועוברים על "בדיקה לפני כניסה". עסקת רכישה, דוח בעוד פחות מ־10 ימים או הנפקה: מוותרים.</li>
-          <li>קוראים את החדשות של השבוע האחרון (כפתור במסך המניה).</li>
-          <li>אם נכנסים: הכמות לפי החישוב במסך המניה (את גודל התיק מגדירים בהגדרות), והסטופ נכנס כפקודה אמיתית אצל הברוקר באותו יום. את הסטופ לא מורידים.</li>
-          <li>יוצאים ביעד, בסטופ או אחרי 3 חודשים, מה שקורה קודם.</li>
-          <li>פעם בשבוע: לשונית ביצועים. השאלה היחידה שחשובה שם היא אם תיק הנייר מנצח את S&amp;P 500.</li>
-          <li>לשונית למידה: איפה המערכת צדקה ואיפה טעתה בהמלצות של עצמה, למה, ומה היא שינתה בעקבות זה.</li></ol></div>
-        <div class="card"><h3>מונחים</h3><ul class="list">
-          ${li('S&P 500:', 'מדד של 500 החברות הגדולות בארה"ב. אפשר לקנות אותו בקרן סל אחת. אם המערכת לא מנצחת אותו לאורך זמן, אין סיבה לבחור מניות לבד.')}
-          ${li('תיק נייר:', 'עסקאות מדומות בלי כסף אמיתי, כדי לבדוק אם השיטה עובדת לפני שמסכנים כסף.')}
-          ${li('עסקת רכישה:', 'חברה אחרת מסכימה לקנות את כל המניות במחיר קבוע. המניה קופצת לאזור המחיר הזה ונתקעת שם, ולכן כמעט אין בה מה להרוויח. אם העסקה מתבטלת, היא נופלת.')}
-          ${li('דוח רבעוני:', 'פעם ברבעון החברה מפרסמת תוצאות. ביום הזה המניה יכולה לזוז 10% עד 20% לכל כיוון.')}
-          ${li('הנפקה (דילול):', 'החברה מוכרת מניות חדשות כדי לגייס כסף. יש יותר מניות, ולרוב המחיר יורד.')}
-          ${li('מחיר יעד של אנליסטים:', 'ההערכה הממוצעת של בתי ההשקעות למחיר המניה בעוד שנה. הם טועים הרבה, אבל יעד מתחת למחיר הנוכחי הוא סימן אזהרה.')}
-          ${li('RSI:', 'מדד מ־0 עד 100 לקצב העלייה בשבועיים האחרונים. מעל 75 = עלתה מהר מדי, ולרוב בא תיקון.')}
-          ${li('ממוצע 50 ימים:', 'המחיר הממוצע בכ־10 השבועות האחרונים. מניה שנסחרת הרבה מעליו מתוחה.')}
-          ${li('מחזור מסחר:', 'כמה מניות נסחרו. עלייה במחיר עם מחזור גבוה = כסף גדול נכנס.')}
-          ${li('שורט סקוויז:', 'שורט = הימור על ירידה. כשהמחיר עולה, מי שהימר על ירידה נאלץ לקנות, וזה מקפיץ את המחיר עוד. זה עובד גם הפוך, ולכן תנודתי.')}</ul></div>
-        <div class="card"><h3>מה המערכת לא יודעת</h3><ul class="list">
-          <li>אף מערכת לא יודעת לחזות זינוק בוודאות. מניה עם פוטנציאל לעלייה חדה יכולה גם לרדת חדה.</li>
-          <li>מחירים, אנליסטים וחדשות מגיעים מ־Yahoo Finance דרך ספרייה לא רשמית, ולפעמים חסרים. כשחסר משהו חשוב, זה כתוב בכרטיס העליון.</li>
-          <li>כשלא מתקבלות כותרות, אותות החדשות לא פועלים. מקור חדשות נוסף וחינמי: הרשמה ב־<span class="kbd">finnhub.io</span>, ואת המפתח מוסיפים ב־GitHub כ־Secret בשם <span class="kbd">FINNHUB_API_KEY</span>.</li>
-          <li>כלי עזר לסינון ולמחקר, לא ייעוץ השקעות.</li></ul></div>
-      </div>`;
+    return `<div class="guide stack">
+      <section class="card"><h3>המכ״ם</h3><ul class="list">
+        ${li('כל נקודה', 'היא מניה שנבדקה לעומק היום. ההדים הצהובים הם הבחירות.')}
+        ${li('הכיוון', 'הוא הענף, תמיד באותו מקום. כמה הדים באותו כיוון = אותו סיכון פעמיים.')}
+        ${li('המרחק מהמרכז', 'הוא הסיכון. קרוב למרכז = מניה רגועה, בלי אירועים קרובים. במרכז עומד S&P 500.')}
+        ${li('אורך ההד', 'הוא החוזק בדירוג של היום.')}
+        ${li('לחיצה על הד', 'מציגה את העסקה מתחת. אפשר גם להחליק ימינה ושמאלה בין הבחירות.')}</ul></section>
+      <section class="card"><h3>הפס של כל עסקה</h3><div style="margin:8px 0 10px">${planBar({ stop: 90, target: 130 }, 100, 108)}</div><ul class="list">
+        ${li('אדום:', 'מהמחיר עד הסטופ. זה מה שמסכנים.')}
+        ${li('ירוק:', 'מהמחיר עד היעד. בדרך כלל פי 3 מהאדום.')}
+        ${li('הסמן:', 'איפה המחיר נמצא עכשיו.')}</ul></section>
+      <section class="card"><h3>שלוש הנורות</h3><p style="margin:4px 0 0">הן אומרות אם השיטה שבוחרת היום הוכיחה את עצמה בזמן אמת: 30 בחירות שעברו חודש, לפחות 55% מהן הקדימו את S&amp;P 500, ורווח ממוצע מעל המדד. עד ששלושתן ירוקות זו מערכת לתרגול. גם כשהן ירוקות, מתחילים בסכום קטן.</p></section>
+      <section class="card"><h3>מה עושים עם זה, בפועל</h3><ol class="steps">
+        <li>פותחים הד, וקוראים מה בעד ומה נגד.</li>
+        <li>עוברים על "בדיקה לפני כניסה". עסקת רכישה, הנפקה או דוח בעוד פחות מ־10 ימים: מוותרים.</li>
+        <li>קונים על הנייר. האפליקציה עוקבת אחרי הסטופ והיעד.</li>
+        <li>כותבים דעה בשורה אחת. אחרי חודש רואים מי צדק.</li>
+        <li>פעם בשבוע פותחים את לשונית התוצאות. השאלה היחידה שם: האם זה מנצח את המדד.</li></ol></section>
+      <section class="card"><h3>מונחים</h3><ul class="list">
+        ${li('S&P 500:', 'מדד של 500 החברות הגדולות בארצות הברית. אפשר לקנות את כולו בקרן אחת.')}
+        ${li('סטופ:', 'המחיר שבו יוצאים בהפסד. נקבע לפי התנודה הרגילה של המניה.')}
+        ${li('1R:', 'הסכום שמוכנים להפסיד בעסקה אחת. רווח של 3R = פי 3 ממנו.')}
+        ${li('פוטנציאל:', 'כמה מהאותות מצביעים לעלייה. 50 = ניטרלי. זה לא אחוז סיכוי.')}
+        ${li('סיכון:', 'תנודתיות, אירועים קרובים ומחיר מתוח. עד 35 נמוך, מ־60 גבוה.')}
+        ${li('עסקת רכישה:', 'חברה אחרת קונה את כל המניות במחיר קבוע. המחיר נתקע שם, ולכן אין מה להרוויח.')}
+        ${li('דוח רבעוני:', 'פעם ברבעון החברה מפרסמת תוצאות, והמניה יכולה לזוז 10% עד 20% ביום.')}
+        ${li('הנפקה:', 'החברה מוכרת מניות חדשות. יש יותר מניות, ולרוב המחיר יורד.')}
+        ${li('RSI:', 'קצב העלייה בשבועיים האחרונים, 0 עד 100. מעל 75 = עלתה מהר מדי.')}
+        ${li('שורט סקוויז:', 'מי שהימר על ירידה נאלץ לקנות, וזה מקפיץ את המחיר. עובד גם הפוך.')}</ul></section>
+      <section class="card"><h3>מה המערכת לא יודעת</h3><ul class="list">
+        <li>אף מערכת לא חוזה מניה בודדת בוודאות. היתרון, אם יש, מופיע רק על פני עשרות עסקאות.</li>
+        <li>המחירים והחדשות מגיעים מ־Yahoo Finance ולפעמים חסרים. כשחסר משהו חשוב, זה כתוב ב"איך הן נבחרו".</li></ul></section></div>`;
   }
 
   // ------------------------------------------------------------------ settings sheet
@@ -1995,7 +2111,7 @@
       <div class="sheet-in">
         <div class="card stack" style="gap:10px"><h3>חיבור לענן</h3>
           ${PREVIEW ? '<p class="muted" style="margin:0">בתצוגה המקדימה אין חיבור לענן. אחרי ההתקנה תוכל להפעיל מכאן סריקה וניתוח של כל מניה.</p>' : `
-          <p class="muted small" style="margin:0">הסריקה היומית רצה לבד. החיבור הזה נדרש רק כדי להפעיל מהטלפון ניתוח של מניה חדשה, סריקה או בדיקה לאחור. ההוראות ליצירת המפתח נמצאות במדריך ההקמה, שלב 9.</p>
+          <p class="muted small" style="margin:0">הסריקה היומית רצה לבד. החיבור נותן לטלפון להפעיל ניתוח של מניה, להשלים סריקה שמאחרת ולגבות את השמורות והדעות. ההוראות ליצירת המפתח: מדריך ההקמה, שלב 9.</p>
           <div class="field"><label for="repo">מאגר ב־GitHub</label><input class="input mono" id="repo" value="${esc(repo ? repo.owner + '/' + repo.repo : '')}" placeholder="username/stock-radar" style="text-align:left"></div>
           <div class="field"><label for="tok">מפתח גישה (Token)</label><input class="input mono" id="tok" type="password" value="${esc(tok)}" placeholder="github_pat_..." style="text-align:left" autocomplete="off"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="save-conn">שמור ובדוק</button>${tok ? '<button class="btn ghost" data-act="forget">מחק מפתח</button>' : ''}</div>
@@ -2003,10 +2119,9 @@
           <p class="muted small" style="margin:0">המפתח נשמר רק בטלפון הזה.</p>`}
         </div>
         <div class="card stack" style="gap:10px"><h3>תצוגה</h3>
-          <div class="seg" role="group" aria-label="תצוגה"><button data-act="view-simple" aria-pressed="${state.view === 'simple'}">פשוטה</button><button data-act="view-full" aria-pressed="${state.view !== 'simple'}">מלאה</button></div>
-          <p class="muted small" style="margin:0">פשוטה: המניות של היום, ארבעת הדברים שצריך בכל אחת, והשוואה ל־S&amp;P 500. מלאה: כל המסכים, המודלים והבדיקות.</p></div>
+          <div class="seg" role="group" aria-label="צבעים">${THEMES.map(([k, l]) => `<button data-act="theme" data-v="${k}" aria-pressed="${store.get('theme', 'auto') === k}">${l}</button>`).join('')}</div></div>
         <div class="card stack" style="gap:10px" id="sizing"><h3>התיק שלי</h3>
-          <p class="muted small" style="margin:0">לפי זה מחושבת הכמות בכל מניה: אם הסטופ נפגע, ההפסד הוא האחוז שבחרת מהתיק. נשמר רק בטלפון הזה.</p>
+          <p class="muted small" style="margin:0">לפי זה מחושבת הכמות בכל מניה: אם הסטופ נפגע, ההפסד הוא האחוז שבחרת מהתיק. נשמר רק בטלפון הזה, ולא נשלח לשום מקום.</p>
           <div class="field"><label for="acct">גודל התיק לחישוב (בדולרים)</label><input class="input mono" id="acct" inputmode="decimal" value="${mySizing().account}" style="text-align:left"></div>
           <div class="field"><label for="riskp">הפסד מקסימלי לעסקה (אחוז מהתיק)</label><input class="input mono" id="riskp" inputmode="decimal" value="${mySizing().risk}" style="text-align:left"></div>
           <div class="field"><label for="maxp">פוזיציה מקסימלית (אחוז מהתיק)</label><input class="input mono" id="maxp" inputmode="decimal" value="${mySizing().maxPos}" style="text-align:left"></div>
@@ -2014,12 +2129,12 @@
           <div class="muted small" id="sizing-msg" aria-live="polite"></div>
           <p class="muted small" style="margin:0">ברירת המחדל: 50,000$, 1% ו־10%. תיק הנייר וההודעה בטלגרם ממשיכים לפי הקובץ config.yaml.</p></div>
         ${cloudReady() ? `<div class="card stack" style="gap:10px"><h3>הפעלה ידנית</h3>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-run="scan">הרץ סריקה עכשיו</button><button class="btn ghost" data-run="backtest">הרץ בדיקה לאחור</button><button class="btn ghost" data-run="train">אמן את מודל הסיכוי</button><button class="btn ghost" data-run="test-alert">שלח הודעת בדיקה</button><button class="btn ghost" data-run="telegram">משוך מהטלגרם</button></div>
-          <p class="muted small" style="margin:0">סריקה מלאה או אימון של המודל לוקחים 15 עד 40 דקות. אפשר לסגור את האפליקציה בינתיים. המודל מתאמן לבד פעם בחודש.</p></div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small ghost" data-run="scan">סריקה מלאה</button><button class="btn small ghost" data-run="telegram">משיכה מהטלגרם</button><button class="btn small ghost" data-run="train">אימון המודל</button><button class="btn small ghost" data-run="backtest">בדיקה לאחור</button><button class="btn small ghost" data-run="test-alert">הודעת בדיקה</button></div>
+          <p class="muted small" style="margin:0">סריקה מלאה או אימון לוקחים 15 עד 40 דקות. אפשר לסגור את האפליקציה בינתיים.</p></div>` : ''}
         <div class="card stack" style="gap:8px"><h3>התקנה על מסך הבית</h3>${install}
           <p style="margin:0"><b>אנדרואיד (Chrome):</b> תפריט ⋮ למעלה, ואז "התקנת אפליקציה" או "הוספה למסך הבית".</p>
           <p style="margin:0"><b>אייפון (Safari):</b> כפתור השיתוף (ריבוע עם חץ), ואז "הוסף למסך הבית".</p></div>
-        <div class="card stack" style="gap:10px" id="setup"><h3>מדריך הקמה (פעם אחת, מהטלפון)</h3>
+        <details class="card" id="setup"><summary style="min-height:32px;display:flex;align-items:center"><b>מדריך הקמה, פעם אחת מהטלפון</b></summary><div class="stack" style="gap:10px;margin-top:10px">
           <p class="muted small" style="margin:0">הסריקה רצה כל יום בחינם בשרתים של GitHub, והאפליקציה מתארחת שם. לא צריך מחשב.</p>
           <ol class="steps">
             <li>פתח חשבון חינמי ב־<span class="kbd">github.com</span> והתחבר.</li>
@@ -2034,16 +2149,15 @@
             <li>חכה כ־5 דקות. בלשונית <span class="kbd">Actions</span> תופיע ריצה עם וי ירוק. פתח בדפדפן <span class="kbd">https://שם-המשתמש.github.io/stock-radar</span>. בהתחלה תופיע הודעה שהסריקה הראשונה רצה, ואחרי כשעה יופיעו המניות. אם לא הופיעה ריצה, או שהיא נכשלה: ודא את שלב 3, ואז <span class="kbd">Actions</span>, <span class="kbd">radar</span>, <span class="kbd">Run workflow</span>.</li>
             <li>התקן את האפליקציה על מסך הבית (ההוראות למעלה).</li>
             <li>לא חובה: כדי להפעיל ניתוחים מהטלפון, צור מפתח: בתמונת הפרופיל ב־GitHub <span class="kbd">Settings</span>, <span class="kbd">Developer settings</span>, <span class="kbd">Personal access tokens</span>, <span class="kbd">Fine-grained tokens</span>, <span class="kbd">Generate new token</span>. ב־Repository access בחר רק את <span class="kbd">stock-radar</span>, ובהרשאות תן ל־<span class="kbd">Actions</span> את <span class="kbd">Read and write</span>. העתק את המפתח והדבק אותו למעלה בחיבור לענן.</li>
-          </ol></div>
-        <div class="card stack" style="gap:8px"><h3>התראות לטלגרם</h3>
+          </ol></div></details>
+        <details class="card"><summary style="min-height:32px;display:flex;align-items:center"><b>התראות לטלגרם</b></summary><div class="stack" style="gap:8px;margin-top:10px">
           <p style="margin:0">בטלגרם פתח שיחה עם <span class="kbd">@BotFather</span>, שלח <span class="kbd">/newbot</span> ובחר שם. תקבל טוקן. שלח הודעה כלשהי לבוט החדש, ואז פתח בדפדפן <span class="kbd">api.telegram.org/bot&lt;הטוקן&gt;/getUpdates</span> והעתק את המספר שמופיע אחרי <span class="kbd">"chat":{"id":</span>.</p>
-          <p style="margin:0">ב־GitHub הוסף שני Secrets כמו בשלב 4: <span class="kbd">TELEGRAM_BOT_TOKEN</span> ו־<span class="kbd">TELEGRAM_CHAT_ID</span>. מעכשיו תקבל כל בוקר סיכום של הבחירות.</p></div>
+          <p style="margin:0">ב־GitHub הוסף שני Secrets כמו בשלב 4: <span class="kbd">TELEGRAM_BOT_TOKEN</span> ו־<span class="kbd">TELEGRAM_CHAT_ID</span>. מעכשיו תקבל אחרי כל סריקה סיכום של הבחירות. בלילה ובשישי־שבת לא נשלחות הודעות: הבורסה סגורה ואין מה לעשות איתן.</p></div></details>
         <div class="card stack" style="gap:6px"><h3>על המערכת</h3>
-          <p style="margin:0" class="small">מחירים, אנליסטים, שורט, אופציות וחדשות – Yahoo Finance · קניות מנהלים ותאריכי דוחות – SEC · מאקרו – FRED · מלחמות ומתיחות – GDELT · מדינות – IMF והבנק העולמי · חוזים ממשלתיים – USASpending.gov</p>
-          <p style="margin:0" class="small muted">המערכת היא כלי עזר לסינון ולמחקר, לא ייעוץ השקעות. ציון גבוה פירושו סיכוי טוב מהממוצע לפי הנתונים, לא הבטחה. מניות עם פוטנציאל לעלייה חדה יכולות גם לרדת חדה.</p></div>
+          <p style="margin:0" class="small">מחירים, אנליסטים, שורט, אופציות וחדשות – Yahoo Finance, קניות מנהלים ותאריכי דוחות – SEC, מאקרו – FRED, מלחמות ומתיחות – GDELT, מדינות – IMF והבנק העולמי, חוזים ממשלתיים – USASpending.gov</p>
+          <p style="margin:0" class="small muted">כלי עזר לסינון ולמחקר. ציון גבוה פירושו סיכוי טוב מהממוצע לפי הנתונים, לא הבטחה.</p></div>
       </div>`;
   }
-
   // ------------------------------------------------------------------ GitHub cloud runs
   function ghRepo() {
     const saved = store.get('repo');
@@ -2087,7 +2201,7 @@
     render();
   }
   async function startRun(mode, symbols) {
-    if (!cloudReady()) { openSettings(); return; }
+    if (!cloudReady()) { settingsAt(); return; }
     if (state.job) { toast('כבר רצה פעולה בענן. חכה שתסתיים.'); return; }
     const repo = ghRepo();
     try {
@@ -2118,7 +2232,7 @@
         if (run.status === 'completed') { finishJob(run.conclusion === 'success', null, run.conclusion); return; }
       }
     } catch (e) { /* try again later */ }
-    if (state.tab === 'today' && !state.sheet) render();
+    if ((state.tab === 'radar' || state.tab === 'more') && !state.sheet) render();
     else if (state.sheet && (state.sheet.kind === 'telegram' || state.sheet.kind === 'detail') && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) renderSheet(true);
     pollT = setTimeout(pollJob, 15000);
   }
@@ -2143,7 +2257,7 @@
       renderSheet(true);
     } else if (job.mode === 'train') {
       toast('המודל אומן. סריקה חדשה עם הסיכויים מתחילה לבד ותסתיים בעוד כשעה.');
-      state.tab = 'perf'; render();
+      openPage('tests');
     } else if (job.mode === 'telegram') {
       await loadTg();
       const t = state.tg;
@@ -2153,39 +2267,22 @@
       openTelegram();
     } else toast(job.mode === 'test-alert' ? 'הודעת הבדיקה נשלחה' : 'ההרצה הסתיימה והנתונים עודכנו');
   }
-
-  document.addEventListener('input', (e) => {
-    const el = e.target;
-    if (el && el.dataset && el.dataset.note) state.noteDraft[el.dataset.note] = el.value;
-  });
-
   // ------------------------------------------------------------------ shell
-  function loader() { return `<div class="loader"><div class="sweep"></div><span>טוען את הסריקה…</span></div>`; }
-  const navTabs = () => (state.view === 'simple'
-    ? [['today', 'היום'], ['saved', 'שמורות'], ['results', 'תוצאות'], ['search', 'חיפוש']]
-    : [['today', 'היום'], ['saved', 'שמורות'], ['market', 'שוק'], ['perf', 'ביצועים'], ['learn', 'למידה'], ['search', 'חיפוש']]);
-  const TABS = ['today', 'saved', 'market', 'perf', 'learn', 'results', 'search'];
-  function setView(v) {
-    state.view = v;
-    store.set('view', v);
-    if (v === 'simple' && !['today', 'saved', 'results', 'search'].includes(state.tab)) state.tab = 'today';
-    if (v === 'full' && state.tab === 'results') state.tab = 'today';
-    const sheet = state.sheet;
-    shell();
-    state.sheet = sheet;
-    render();
-  }
+  const Train = window.RadarTrain ? window.RadarTrain({ esc, isNum, pct, N, LRM, store, dmy, chartSlot, toast: (x) => toast(x), getJSON, render: () => render(), renderSheet: (k) => renderSheet(k), pushSheet: (r) => pushSheet(r), state, mySizing, myTrades, ICON }) : null;
+  function loader() { return '<div class="loader"><div class="sweep"></div><span>טוען את הסריקה…</span></div>'; }
+  const NAV = [['radar', 'מכ״ם'], ['saved', 'שמורות'], ['train', 'אימון'], ['results', 'תוצאות'], ['more', 'עוד']];
+  const TABS = NAV.map(([k]) => k);
+  const VIEWS = { radar: viewRadar, saved: viewSaved, train: () => (Train ? Train.view() : ''), results: viewResults, more: viewMore };
   function shell() {
     app.innerHTML = `
       <header class="topbar"><div class="topbar-in">
         <div class="brand">${RADAR_MARK}<div class="brand-t"><h1>רדאר מניות</h1><span class="ver" id="ver-lbl">גרסה ${SYSTEM_VERSION}</span></div></div>
-        <button class="day-btn" data-act="days" id="day-btn" aria-label="בחירת יום">${ICON.cal}<span id="day-lbl">–</span></button>
-        <button class="icon-btn" data-act="guide" aria-label="איך קוראים את הרדאר">${ICON.help}</button>
+        <button class="icon-btn" data-act="page" data-p="search" aria-label="ניתוח של מניה">${ICON.search}</button>
         <button class="icon-btn" data-act="settings" aria-label="הגדרות">${ICON.gear}</button>
       </div></header>
       <main id="main"></main>
       <nav class="nav" aria-label="ניווט"><div class="nav-in">
-        ${navTabs().map(([k, l]) => `<button data-tab="${k}">${ICON[k]}<span>${l}</span>${k === 'saved' ? '<b class="nav-badge" hidden></b>' : ''}</button>`).join('')}
+        ${NAV.map(([k, l]) => `<button data-tab="${k}">${ICON[k]}<span>${l}</span>${k === 'saved' ? '<b class="nav-badge" hidden></b>' : ''}</button>`).join('')}
       </div></nav>
       <section class="sheet" id="sheet" hidden></section>
       <div id="modal-root"></div>
@@ -2194,27 +2291,27 @@
   function render() {
     charts.clear();
     const main = document.getElementById('main');
-    const views = { today: viewToday, saved: viewSaved, market: viewMarket, perf: viewPerf, learn: viewLearn, results: viewResults, search: viewSearch };
-    main.innerHTML = (views[state.tab] || viewToday)();
+    main.innerHTML = (VIEWS[state.tab] || viewRadar)();
     const ver = document.getElementById('ver-lbl');
-    if (ver) { ver.textContent = versionLine(); const m = (state.data || {}).model; ver.title = m && m.trained ? (m.passed ? 'המודל עבר את הבדיקה ובוחר את המניות' : 'המודל לא עבר את הבדיקה ולא בשימוש') : ''; }
+    if (ver) ver.textContent = versionLine();
     const badge = document.querySelector('.nav-badge');
     if (badge) { const n = savedGet().list.length; badge.textContent = n; badge.hidden = !n; }
     document.querySelectorAll('.nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === state.tab ? 'page' : 'false'));
-    const lbl = document.getElementById('day-lbl');
-    if (lbl) lbl.textContent = state.data ? dm(state.viewing || state.data.date) : '–';
-    drawCharts(main);
+    drawCharts(main); turnNeedles(main);
+    if (state.tab === 'radar') mountScope(); else if (scope) { scope.stop(); scope = null; }
     if (state.sheet) renderSheet(true);
   }
   function renderSheet(keepScroll) {
     const el = document.getElementById('sheet');
     if (!state.sheet) { el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; return; }
-    const top = el.scrollTop;
-    el.innerHTML = state.sheet.kind === 'detail' ? (state.view === 'simple' && !state.sheet.full ? viewDetailSimple() : viewDetail())
-      : state.sheet.kind === 'guide' ? viewGuide() : state.sheet.kind === 'telegram' ? viewTelegram() : viewSettings();
+    const top = el.scrollTop, k = state.sheet.kind;
+    const open = keepScroll ? [...el.querySelectorAll('details')].map((d) => d.open) : null;   // folds stay as they were
+    el.innerHTML = k === 'detail' ? viewDetail() : k === 'page' ? viewPage() : k === 'telegram' ? viewTelegram()
+      : k === 'case' ? Train.viewCase() : k === 'lesson' ? Train.viewLesson() : viewSettings();
     el.hidden = false;
     document.body.style.overflow = 'hidden';
-    drawCharts(el);
+    if (open && k !== 'case' && k !== 'lesson') { const now = [...el.querySelectorAll('details')]; if (now.length === open.length) now.forEach((d, i) => { d.open = open[i]; }); }
+    drawCharts(el); turnNeedles(el);
     el.scrollTop = keepScroll ? top : 0;
   }
   let sheetPushed = false;
@@ -2226,9 +2323,9 @@
   }
   function closeSheet() {
     if (sheetPushed) { try { history.back(); return; } catch (e) { /* fall through */ } }
-    state.sheet = null; renderSheet();
+    state.sheet = null; renderSheet(); render();
   }
-  window.addEventListener('popstate', () => { sheetPushed = false; if (state.sheet) { state.sheet = null; renderSheet(); } });
+  window.addEventListener('popstate', () => { sheetPushed = false; if (state.sheet) { state.sheet = null; renderSheet(); render(); } });
 
   let toastT;
   function toast(text) {
@@ -2241,10 +2338,10 @@
     const days = (state.index && state.index.days) || [];
     const root = document.getElementById('modal-root');
     const body = state.demo || !days.length
-      ? '<p class="muted">היסטוריית הסריקות תופיע כאן אחרי כמה ימים של סריקות אמיתיות.</p>'
+      ? '<p class="muted">היסטוריית הסריקות תופיע כאן אחרי כמה ימי מסחר.</p>'
       : `<div class="rows">${days.slice(0, 60).map((d) => `<button class="row" data-day="${esc(d.date)}"><span class="grow"><b>${dmy(d.date)}</b>
-          <span class="nm">${d.picks.length ? d.picks.join(' · ') : 'אין בחירות'}</span></span><span class="muted small">${esc(d.label || '')}</span></button>`).join('')}</div>`;
-    root.innerHTML = `<div class="modal" data-act="modal-bg"><div class="modal-card" role="dialog" aria-label="סריקות קודמות"><h3 style="margin-bottom:8px">סריקות קודמות</h3>${body}</div></div>`;
+          <span class="nm num" style="text-align:right">${d.picks.length ? esc(d.picks.join('  ')) : 'אין בחירות'}</span></span><span class="muted small">${esc(String(d.label || '').replace(/\s*\(.*\)/, ''))}</span></button>`).join('')}</div>`;
+    root.innerHTML = `<div class="modal" data-act="modal-bg"><div class="modal-card" role="dialog" aria-label="סריקות קודמות"><h3 class="h2" style="margin-bottom:8px">סריקות קודמות</h3>${body}</div></div>`;
   }
   async function loadDay(day) {
     document.getElementById('modal-root').innerHTML = '';
@@ -2252,16 +2349,61 @@
     if (day === latest) return;
     const d = await getJSON(`history/${day}.json`);
     if (!d) { toast('לא הצלחתי לטעון את הסריקה מהתאריך הזה'); return; }
-    state.data = d; state.viewing = day; state.tab = 'today';
+    state.data = d; state.viewing = day; state.tab = 'radar'; state.sel = null; state.swept = false;
+    if (state.sheet) closeSheet();
     render();
     window.scrollTo(0, 0);
   }
 
   // ------------------------------------------------------------------ events
+  const settingsAt = (anchor) => {
+    const had = !!state.sheet;
+    state.sheet = { kind: 'settings', anchor }; renderSheet(); pushSheet(had);
+    if (anchor) setTimeout(() => { const el = document.getElementById(anchor); if (el) { if (el.tagName === 'DETAILS') el.open = true; el.scrollIntoView({ block: 'start' }); } }, 30);
+  };
+  const ACTS = {
+    close: () => closeSheet(), page: (t) => openPage(t.dataset.p), settings: () => settingsAt(), 'settings-sizing': () => settingsAt('sizing'), guide: () => openGuide(),
+    days: () => openDays(), seen: () => { store.set('seen', APP_VERSION); render(); }, 'today-latest': () => loadAll(),
+    theme: (t) => { store.set('theme', t.dataset.v); applyTheme(); renderSheet(true); render(); },
+    risk: (t) => { const z = mySizing(); store.set('sizing', { account: z.account, risk: +t.dataset.v, maxPos: z.maxPos }); renderSheet(true); },
+    'buy-paper': (t) => buyPaper(t.dataset.t), 'trade-ask': (t) => { state.tradeAsk = t.dataset.id; render(); }, 'trade-no': () => { state.tradeAsk = null; render(); }, 'trade-close': (t) => closePaper(t.dataset.id),
+    'pm-all': () => { state.pmAll = true; renderSheet(true); }, 'pm-show': (t) => { state.pmShow = t.dataset.k || 'all'; state.pmAll = false; renderSheet(true); },
+    'open-tgs': () => openTelegram(), 'tg-howto': () => { state.sheet.howto = true; renderSheet(true); }, 'tg-all': () => { state.sheet.allTg = true; renderSheet(true); },
+    'show-morning': () => { const sh = state.sheet; sh.fresh = { r: sh.r, ctx: sh.ctx }; sh.r = sh.morning.r; sh.ctx = sh.morning.ctx; renderSheet(true); },
+    'show-fresh': () => { const sh = state.sheet; sh.r = sh.fresh.r; sh.ctx = sh.fresh.ctx; sh.fresh = null; renderSheet(true); },
+    'note-stance': (t) => { const k = t.dataset.t; state.noteStance[k] = state.noteStance[k] === t.dataset.st ? null : t.dataset.st; renderSheet(true); },
+    'note-save': (t) => addNote(t.dataset.t), 'note-ask': (t) => { state.noteAsk = t.dataset.id; renderSheet(true); }, 'note-del': (t) => delNote(t.dataset.id), 'note-del-no': () => { state.noteAsk = null; renderSheet(true); },
+    save: (t) => toggleSave(t.dataset.t), unsave: (t) => toggleSave(t.dataset.t), 'unsave-ask': (t) => { state.unsaveAsk = t.dataset.t; render(); }, 'unsave-no': () => { state.unsaveAsk = null; render(); },
+    'open-saved': (t) => { const i = state.savedInfo[t.dataset.t]; if (i) openDetail(i.r, { spark_dates: i.spark_dates, date: i.date, demo: i.demo, spy_closes: i.spy_closes, single: true, generated: i.generated }); },
+    'save-sizing': () => saveSizing(), find: (t) => findTicker(t.dataset.sym), 'save-conn': () => saveConnection(),
+    forget: () => { store.del('token'); store.del('conn'); renderSheet(true); render(); },
+    install: () => { if (state.installEvt) { state.installEvt.prompt(); state.installEvt = null; renderSheet(true); } },
+  };
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-tab],[data-open],[data-act],[data-run],[data-period],[data-day]');
     if (!t) return;
+    // the star on a row that opens the stock must not open it too
+    if (t.dataset.act !== undefined) {
+      const act = t.dataset.act;
+      if (act === 'modal-bg') { if (e.target === t) document.getElementById('modal-root').innerHTML = ''; return; }
+      if (Train && Train.act(act, t)) return;
+      if (act === 'copy-wf' || act === 'copy-name') {
+        const msg = document.getElementById('copy-msg'), text = act === 'copy-wf' ? WORKFLOW : '.github/workflows/radar.yml';
+        try { await navigator.clipboard.writeText(text); msg.textContent = act === 'copy-wf' ? 'התוכן הועתק. עכשיו הדבק אותו ב־GitHub.' : 'שם הקובץ הועתק.'; }
+        catch (err) {
+          if (act === 'copy-wf') {
+            const pre = document.getElementById('wf'), range = document.createRange(); range.selectNodeContents(pre);
+            const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+            msg.textContent = 'הטקסט סומן. לחץ "העתק" בתפריט של הטלפון.';
+          } else msg.textContent = 'לא הצלחתי להעתיק. הקלד את השם ידנית.';
+        }
+        return;
+      }
+      if (ACTS[act]) ACTS[act](t);
+      return;
+    }
     if (t.dataset.tab) {
+      if (state.sheet) { state.sheet = null; renderSheet(); }
       state.tab = t.dataset.tab; state.searchMsg = null;
       render(); window.scrollTo(0, 0);
       try { history.replaceState(history.state, '', '#' + state.tab); } catch (err) { /* ignore */ }
@@ -2269,63 +2411,18 @@
     }
     if (t.dataset.open != null && state.data) {
       const r = state.data.results[+t.dataset.open];
-      openDetail(r, scanCtx());
+      openDetail(r, scanCtx(), !!state.sheet);
       upgradeToFresh(r);
       return;
     }
     if (t.dataset.period) { state.sheet.period = +t.dataset.period; renderSheet(true); return; }
     if (t.dataset.day) { loadDay(t.dataset.day); return; }
-    if (t.dataset.run) { startRun(t.dataset.run, t.dataset.sym); return; }
-    const act = t.dataset.act;
-    if (act === 'close') closeSheet();
-    else if (act === 'settings') { if (state.sheet) { state.sheet = { kind: 'settings' }; renderSheet(); pushSheet(true); } else openSettings(); }
-    else if (act === 'days') openDays();
-    else if (act === 'guide') openGuide();
-    else if (act === 'seen') { store.set('seen', APP_VERSION); render(); }
-    else if (act === 'pm-all') { state.pmAll = true; render(); }
-    else if (act === 'view-full') setView('full');
-    else if (act === 'view-simple') setView('simple');
-    else if (act === 'detail-full') { state.sheet.full = true; renderSheet(); }
-    else if (act === 'open-learn') { setView('full'); state.tab = 'learn'; render(); }
-    else if (act === 'open-tgs') openTelegram();
-    else if (act === 'show-morning') { const sh = state.sheet; sh.fresh = { r: sh.r, ctx: sh.ctx }; sh.r = sh.morning.r; sh.ctx = sh.morning.ctx; renderSheet(true); }
-    else if (act === 'show-fresh') { const sh = state.sheet; sh.r = sh.fresh.r; sh.ctx = sh.fresh.ctx; sh.fresh = null; renderSheet(true); }
-    else if (act === 'note-stance') { const k = t.dataset.t; state.noteStance[k] = state.noteStance[k] === t.dataset.st ? null : t.dataset.st; renderSheet(true); }
-    else if (act === 'note-save') addNote(t.dataset.t);
-    else if (act === 'note-ask') { state.noteAsk = t.dataset.id; renderSheet(true); }
-    else if (act === 'note-del') delNote(t.dataset.id);
-    else if (act === 'note-del-no') { state.noteAsk = null; renderSheet(true); }
-    else if (act === 'save') toggleSave(t.dataset.t);
-    else if (act === 'unsave-ask') { state.unsaveAsk = t.dataset.t; render(); }
-    else if (act === 'unsave') toggleSave(t.dataset.t);
-    else if (act === 'unsave-no') { state.unsaveAsk = null; render(); }
-    else if (act === 'open-saved') {
-      const info = state.savedInfo[t.dataset.t];
-      if (info) openDetail(info.r, { spark_dates: info.spark_dates, date: info.date, demo: info.demo, spy_closes: info.spy_closes });
-    }
-    else if (act === 'tg-howto') { state.sheet.howto = true; renderSheet(true); }
-    else if (act === 'tg-all') { state.sheet.allTg = true; renderSheet(true); }
-    else if (act === 'pm-show') { state.pmShow = t.dataset.k || 'all'; state.pmAll = false; render(); }
-    else if (act === 'save-sizing') saveSizing();
-    else if (act === 'settings-sizing') { state.sheet = { kind: 'settings', anchor: 'sizing' }; renderSheet(); pushSheet(true); setTimeout(() => { const el = document.getElementById('sizing'); if (el) el.scrollIntoView({ block: 'start' }); }, 30); }
-    else if (act === 'modal-bg' && e.target === t) document.getElementById('modal-root').innerHTML = '';
-    else if (act === 'today-latest') loadAll();
-    else if (act === 'find') { state.tab = 'search'; render(); findTicker(t.dataset.sym); }
-    else if (act === 'save-conn') saveConnection();
-    else if (act === 'forget') { store.del('token'); store.del('conn'); renderSheet(true); render(); }
-    else if (act === 'install' && state.installEvt) { state.installEvt.prompt(); state.installEvt = null; renderSheet(true); }
-    else if (act === 'copy-wf' || act === 'copy-name') {
-      const msg = document.getElementById('copy-msg');
-      const text = act === 'copy-wf' ? WORKFLOW : '.github/workflows/radar.yml';
-      try { await navigator.clipboard.writeText(text); msg.textContent = act === 'copy-wf' ? 'התוכן הועתק. עכשיו הדבק אותו ב־GitHub.' : 'שם הקובץ הועתק.'; }
-      catch (err) {
-        if (act === 'copy-wf') {
-          const pre = document.getElementById('wf'); const range = document.createRange(); range.selectNodeContents(pre);
-          const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
-          msg.textContent = 'הטקסט סומן. לחץ "העתק" בתפריט של הטלפון.';
-        } else msg.textContent = 'לא הצלחתי להעתיק. הקלד את השם ידנית.';
-      }
-    }
+    if (t.dataset.run) startRun(t.dataset.run, t.dataset.sym);
+  });
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el && el.dataset && el.dataset.note) state.noteDraft[el.dataset.note] = el.value;
+    else if (Train) Train.input(el);
   });
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('article[data-open]')) { e.preventDefault(); e.target.click(); }
@@ -2335,22 +2432,24 @@
     if (e.target.dataset.form === 'search') { e.preventDefault(); findTicker(e.target.sym.value); }
   });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); state.installEvt = e; });
-  window.addEventListener('hashchange', () => {
-    const k = (location.hash || '').slice(1);
-    if (k === 'setup' || k === 'settings') openSettings(k === 'setup' ? 'setup' : null);
-    else if (k === 'guide') openGuide();
+  // old links (#today, #perf, #learn...) keep working
+  const GO = { today: 'radar', perf: 'results' };
+  function goHash() {
+    const h = (location.hash || '').slice(1), k = GO[h] || h;
+    if (k === 'setup' || k === 'settings') settingsAt(k === 'setup' ? 'setup' : null);
+    else if (PAGES[k]) openPage(k);
     else if (TABS.includes(k) && k !== state.tab) { state.tab = k; render(); }
-  });
+  }
+  window.addEventListener('hashchange', goHash);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.job) pollJob(); });
 
   // ------------------------------------------------------------------ start
   shell();
-  const h = (location.hash || '').slice(1);
-  if (TABS.includes(h)) state.tab = h;
+  { const h = (location.hash || '').slice(1), k = GO[h] || h; if (TABS.includes(k)) state.tab = k; }
   render();
   loadAll().then(() => {
-    if (h === 'setup' || h === 'settings') openSettings(h === 'setup' ? 'setup' : null);
-    else if (h === 'guide') openGuide();
+    if (!TABS.includes(GO[(location.hash || '').slice(1)] || (location.hash || '').slice(1))) goHash();
+    settleTrades();
     if (state.job) pollJob();
     else maybeAutoScan();
   });

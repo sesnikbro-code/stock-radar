@@ -1,8 +1,9 @@
 /* Offline support. Everything is fetched fresh from the network first, so a new version of the app shows up
    on the next open; the last saved copy is used only when there is no connection. */
-const SHELL = 'radar-shell-v12';
+const SHELL = 'radar-shell-v13';
 const DATA = 'radar-data-v1';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'workflow.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'scope.js', 'train.js', 'workflow.js', 'manifest.webmanifest',
+  'fonts/rubik-he.woff2', 'fonts/rubik-la.woff2', 'fonts/miriam-he.woff2', 'fonts/miriam-la.woff2', 'fonts/b612.woff2', 'fonts/b612-b.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

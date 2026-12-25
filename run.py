@@ -192,7 +192,7 @@ def cmd_train(s, args) -> str:
 def cmd_test_alert(s, args) -> str:
     from radar.alerts import send_all
 
-    sent = send_all(s, "בדיקה: רדאר המניות מחובר ושולח הודעות.")
+    sent = send_all(s, "בדיקה: רדאר המניות מחובר ושולח הודעות.", urgent=True)
     if not sent:
         raise RuntimeError("ההודעה לא נשלחה. בדוק את המפתחות של טלגרם/וואטסאפ.")
     return "הודעת בדיקה נשלחה ל: " + ", ".join(sent)
@@ -248,7 +248,9 @@ def main(argv=None) -> int:
         if args.export:
             from radar.export import write_status
             write_status(Path(args.export), mode, False, msg)
-        return 2
+        # the price source sent half an answer: nothing is broken here and a later run tries again, so no failure
+        # e-mail is sent for it
+        return 0 if type(err).__name__ == "PartialData" else 2
     if args.export:
         from radar.export import write_status
         write_status(Path(args.export), mode, True, message)

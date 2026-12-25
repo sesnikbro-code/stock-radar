@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS tg_reads (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TE
 
 HORIZONS = (30, 90)
 # columns added after a table was first created (older journals get them on open)
-ADDED_COLUMNS = [("predictions", "plan", "TEXT"), ("paper", "plan", "TEXT"), ("predictions", "tg", "INT")]
+ADDED_COLUMNS = [("predictions", "plan", "TEXT"), ("paper", "plan", "TEXT"), ("predictions", "tg", "INT"),
+                 ("predictions", "mode", "TEXT"), ("paper", "mode", "TEXT"), ("paper", "value", "REAL")]
 
 
 def plan_text(plan: dict | None) -> str | None:
@@ -93,6 +94,46 @@ class Journal:
     def close(self):
         self.conn.commit()
         self.conn.close()
+
+    # ------------------------------------------------------------ housekeeping
+    def void_partial_runs(self, min_share: float = 0.4) -> list[str]:
+        """Deletes scans that saw only a fraction of the market and everything that came out of them (on 16/12 and
+        23/12/2026 Yahoo sent prices for 20 and 7 stocks, and the scan 'chose' from those). A normal scan checks about
+        the same number of stocks every day, so a day with less than 40% of the usual number is a broken one."""
+        rows = self.conn.execute("SELECT run_date, n_candidates, n_picks FROM runs ORDER BY run_date").fetchall()
+        if len(rows) < 8:
+            return []
+        usual = float(np.median([n or 0 for _d, n, _p in rows]))
+        bad = [d for d, n, _p in rows if (n or 0) < min_share * usual]
+        for d in bad:
+            bars = {r[0] for r in self.conn.execute("SELECT DISTINCT bar_date FROM predictions WHERE run_date=?", (d,)) if r[0]}
+            picks = {r[0] for r in self.conn.execute("SELECT ticker FROM candidates WHERE run_date=? AND pick=1", (d,))}
+            for t in picks:   # the paper trade that this scan opened (filled on the next trading day at the latest)
+                for b in bars or {d}:
+                    self.conn.execute("DELETE FROM paper WHERE ticker=? AND entry_date>=? AND entry_date<=?",
+                                      (t, b, (date.fromisoformat(b) + timedelta(days=5)).isoformat()))
+            for table in ("candidates", "evaluations", "predictions", "outcomes", "runs"):
+                self.conn.execute(f"DELETE FROM {table} WHERE run_date=?", (d,))
+        if bad:
+            self.conn.execute("INSERT INTO review_log (date, kind, text) VALUES (?,?,?)", (
+                date.today().isoformat(), "clean",
+                "מחקתי מהיומן סריקות שבורות, שבהן התקבלו מחירים רק למעט מניות: "
+                + ", ".join(f"{date.fromisoformat(d):%d/%m}" for d in bad)))
+        self.conn.commit()
+        return bad
+
+    def missing_modes(self) -> bool:
+        return self.conn.execute("SELECT 1 FROM predictions WHERE mode IS NULL LIMIT 1").fetchone() is not None
+
+    def fill_modes(self, modes: dict[str, str]) -> int:
+        """How the picks of each past day were chosen (model / rule / score), for days saved before it was recorded.
+        The first versions chose by the combined score, so a day without a record gets that."""
+        n = 0
+        for d, m in modes.items():
+            n += self.conn.execute("UPDATE predictions SET mode=? WHERE run_date=? AND mode IS NULL", (m, d)).rowcount
+        n += self.conn.execute("UPDATE predictions SET mode='score' WHERE mode IS NULL").rowcount
+        self.conn.commit()
+        return n
 
     # ------------------------------------------------------------ runs
     def record_run(self, run_date: date, regime: dict, results: list[dict], n_picks: int) -> None:
@@ -229,13 +270,16 @@ class Journal:
         return self._rows("WHERE status IN ('open', 'pending')")
 
     def paper_open(self, picks: list[dict], today: date, max_open: int, bar_date: date | None = None,
-                   max_new: int = 0, plan: dict | None = None) -> int:
+                   max_new: int = 0, plan: dict | None = None, mode: str | None = None) -> int:
         """bar_date: the day of the last prices the scan used (the order fills on the next trading day's open).
         max_new: at most this many new positions a day (0 = no limit), so the portfolio keeps taking new picks
         over time instead of filling up on the first day."""
         held = {p["ticker"] for p in self.open_positions()}
-        n_open, opened = len(held), 0
+        n_open = len(held)
         ref = (bar_date or today).isoformat()
+        # a second scan of the same trading day must not buy another round of new positions
+        opened = self.conn.execute("SELECT COUNT(*) FROM paper WHERE status='pending' AND entry_date=?", (ref,)).fetchone()[0]
+        before = opened
         for r in picks:
             pl = r.get("plan") or {}
             if r["ticker"] in held or n_open >= max_open or not pl.get("shares"):
@@ -243,14 +287,14 @@ class Journal:
             if max_new and opened >= max_new:
                 break
             self.conn.execute(
-                "INSERT INTO paper (ticker, entry_date, entry_price, initial_stop, stop, atr, shares, status, last_price, plan) "
-                "VALUES (?,?,?,?,?,?,?, 'pending', ?, ?)",
+                "INSERT INTO paper (ticker, entry_date, entry_price, initial_stop, stop, atr, shares, status, last_price, "
+                "plan, mode) VALUES (?,?,?,?,?,?,?, 'pending', ?, ?, ?)",
                 (r["ticker"], ref, r["price"], pl["stop"], pl["stop"], r.get("atr"), pl["shares"], r["price"],
-                 plan_text(plan)))
+                 plan_text(plan), mode))
             n_open += 1
             opened += 1
         self.conn.commit()
-        return opened
+        return opened - before
 
     def paper_update(self, panel: dict[str, pd.DataFrame], today: date, cfg: dict, atr_mult: float,
                      target_r: float | None = None, default_plan: dict | None = None) -> None:
@@ -330,6 +374,62 @@ class Journal:
             else:
                 self.conn.execute("UPDATE paper SET stop=?, last_price=? WHERE id=?", (stop, last, p["id"]))
         self.conn.commit()
+
+    def paper_account(self, panel: dict[str, pd.DataFrame], account: float, cost: float = 0.002,
+                      max_points: int = 260) -> dict | None:
+        """The paper trades as one real account: it starts with `account` dollars, buys only with the cash it has (a
+        trade that finds less cash is smaller, one that finds none is skipped), pays the trading costs, and is worth
+        cash + stocks at every close. Next to it the same money in the S&P 500 from the same day."""
+        rows = self._rows("WHERE status IN ('open','closed')")
+        C = panel["Close"]
+        if not rows or C.empty or "SPY" not in C.columns:
+            return None
+        first = pd.Timestamp(min(r["entry_date"] for r in rows))
+        start = int(C.index.searchsorted(first))
+        if start < 1 or start >= len(C.index):
+            return None
+        idx = C.index[start:]
+        names = sorted({r["ticker"] for r in rows if r["ticker"] in C.columns})
+        px = C.loc[C.index[start - 1]:, names].ffill()
+        buys, sells = {}, {}
+        for r in rows:
+            buys.setdefault(int(idx.searchsorted(pd.Timestamp(r["entry_date"]))), []).append(r)
+            if r["status"] == "closed" and r["exit_date"]:
+                sells.setdefault(int(idx.searchsorted(pd.Timestamp(r["exit_date"]))), []).append(r)
+        cash, held, value, used, skipped, smaller = float(account), {}, [], [], 0, 0
+        for i, d in enumerate(idx):
+            for r in buys.get(i, []):
+                want = r["shares"] * r["entry_price"]
+                pay = min(want, cash / (1 + cost / 2))
+                if pay < 0.2 * want or pay < 50:
+                    skipped += 1
+                    continue
+                smaller += int(pay < 0.98 * want)
+                held[r["id"]] = (r, pay / r["entry_price"])
+                cash -= pay * (1 + cost / 2)
+            for r in sells.get(i, []):
+                if r["id"] in held:
+                    cash += held.pop(r["id"])[1] * r["exit_price"] * (1 - cost / 2)
+            worth = 0.0
+            for r, sh in held.values():
+                p = px[r["ticker"]].get(d) if r["ticker"] in px.columns else None
+                worth += sh * float(p if p is not None and np.isfinite(p) else r["last_price"] or r["entry_price"])
+            value.append(cash + worth)
+            used.append(worth / (cash + worth) if cash + worth > 0 else 0.0)
+        spy = C["SPY"].ffill()
+        base = float(spy.iloc[start - 1])
+        s = (spy.iloc[start:] / base * account).to_numpy(dtype=float)
+        v = np.asarray(value, dtype=float)
+        dates = [C.index[start - 1]] + list(idx)
+        v, s = np.r_[account, v], np.r_[account, s]
+        dd = lambda x: float((x / np.maximum.accumulate(x) - 1).min())  # noqa: E731
+        step = max(1, int(np.ceil(len(v) / max_points)))
+        keep = sorted(set(range(0, len(v), step)) | {len(v) - 1})
+        return {"start": float(account), "since": dates[0].date().isoformat(), "value": round(float(v[-1]), 2),
+                "ret": float(v[-1] / account - 1), "spy_ret": float(s[-1] / account - 1), "max_dd": dd(v),
+                "spy_max_dd": dd(s), "cash": round(cash, 2), "cash_share": round(1 - used[-1], 4),
+                "skipped": skipped, "smaller": smaller, "dates": [dates[i].date().isoformat() for i in keep],
+                "curve": [round(float(v[i]), 1) for i in keep], "spy": [round(float(s[i]), 1) for i in keep]}
 
     def paper_summary(self, spy: pd.Series | None, target_r: float | None = None,
                       default_plan: dict | None = None) -> dict:

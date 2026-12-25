@@ -53,3 +53,49 @@ def clean_price_glitches(panel: dict[str, pd.DataFrame], jump: float = 0.4, back
     out = dict(panel)
     out.update(Close=C, Open=O, High=H, Low=L)
     return out, counts
+
+
+def finished_days(panel: dict[str, pd.DataFrame], last, min_share: float = 0.7) -> tuple[dict, dict]:
+    """Keeps only finished trading days that arrived for (almost) all stocks.
+
+    - days after `last` (the last finished session) are dropped: a scan that starts while the market is open would
+      otherwise take the half-finished day as if it were closed
+    - a last day that is missing for more than 30% of the stocks is dropped too: on 16/12 and 23/12 Yahoo sent it for
+      20 and 7 stocks only, and the scan 'chose' from those. The day before is used and the scan is marked partial."""
+    C = panel["Close"]
+    info = {"expected": str(last)[:10], "unfinished": 0, "missing": 0, "bar_date": None}
+    if C.empty:
+        return panel, info
+    cut = pd.Timestamp(str(last)[:10])
+    days = C.index.normalize()
+    keep = days <= cut
+    info["unfinished"] = int((~keep).sum())
+    n = C.notna().sum(axis=1).to_numpy()
+    end = int(keep.sum())
+    while end > 30:
+        typical = float(np.median(n[max(0, end - 12):end - 1]))
+        if n[end - 1] >= min_share * typical:
+            break
+        end -= 1
+        info["missing"] += 1
+    if end < len(C):
+        idx = C.index[:end]
+        panel = {k: v.loc[v.index.isin(idx)] if isinstance(v, pd.DataFrame) else v for k, v in panel.items()}
+    info["bar_date"] = panel["Close"].index[-1].date().isoformat()
+    return panel, info
+
+
+def missing_last_day(panel: dict[str, pd.DataFrame], day, min_dollar: float = 0.0) -> list[str]:
+    """Stocks that traded the day before `day` and have no price for `day` itself (optionally only liquid ones)."""
+    C = panel["Close"]
+    before = C.index[C.index.normalize() < pd.Timestamp(str(day)[:10])]
+    if not len(before):
+        return []
+    ts = pd.Timestamp(str(day)[:10])
+    now = C.loc[C.index.normalize() == ts]
+    has = now.notna().any() if len(now) else pd.Series(False, index=C.columns)
+    ok = C.loc[before[-1]].notna() & ~has
+    if min_dollar and "Volume" in panel:
+        dv = (C.loc[before[-20:]] * panel["Volume"].reindex(before[-20:])).mean()
+        ok &= dv.reindex(ok.index).fillna(0) >= min_dollar
+    return [t for t in C.columns if bool(ok.get(t, False))]

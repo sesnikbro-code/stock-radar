@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs inside GitHub Actions (called from .github/workflows/radar.yml).
 # Modes: setup (first install or update: starts the first real scan), scan, ticker, backtest, train, test-alert,
-#        telegram (read the Telegram channels now, without a full scan), saved (the stocks starred in the app), notes (my opinions).
+#        telegram (read the Telegram channels now, without a full scan), saved (the stocks starred in the app), notes (my opinions),
+#        site (only publish the app's screens).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,20 +28,19 @@ if git fetch -q origin main 2>/dev/null; then
   git checkout -q FETCH_HEAD -- docs/data 2>/dev/null || true
 fi
 
-# GitHub sometimes skips scheduled runs, so the workflow has backup times later in the morning.
-# A backup run stops here when today's scan already exists and was complete (a partial scan is tried again).
-if [ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$MODE" = scan ] && python3 - <<'PY'
-import json, sys
-from datetime import datetime, timezone
-try:
-    d = json.load(open("docs/data/latest.json", encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-sys.exit(0 if d.get("date") == datetime.now(timezone.utc).date().isoformat() and not d.get("degraded") else 1)
-PY
-then
-  echo "today's scan already exists - nothing to do in this backup run"
+# GitHub starts scheduled runs hours late, so the workflow has several start times from the closing bell to the next
+# morning. Only the first one that finds a finished trading day the app does not have yet does the scan
+# (a partial scan is tried again); the others stop here within seconds.
+if [ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$MODE" = scan ] && [ "$(python3 ci/need_scan.py 2>/dev/null)" = no ]; then
+  echo "the last finished trading day is already in the app - nothing to do in this run"
   echo skip > .radar_mode
+  echo 0 > .radar_rc
+  [ -n "${GITHUB_OUTPUT:-}" ] && echo "site=no" >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+
+# publish the site as it is in the repository (after an update of the app's screens only): no scan, no packages
+if [ "$MODE" = site ]; then
   echo 0 > .radar_rc
   exit 0
 fi

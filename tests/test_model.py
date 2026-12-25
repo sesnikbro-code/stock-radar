@@ -510,7 +510,8 @@ class TestCloudScripts(unittest.TestCase):
         wf = (ROOT / "ci" / "radar.yml").read_text(encoding="utf-8")
         self.assertIn("train)", run)
         self.assertIn("mode=train", save)
-        self.assertEqual(wf.count("- cron:"), 3)              # main time + two backups
+        self.assertGreaterEqual(wf.count("- cron:"), 6)       # from the closing bell to the next morning
+        self.assertIn("ci/need_scan.py", wf)                   # and only the first one that finds a new day scans
         self.assertIn("GITHUB_EVENT_NAME", run)                # backups skip when today's scan exists
         self.assertIn(".radar_rc", (ROOT / ".gitignore").read_text(encoding="utf-8"))
 

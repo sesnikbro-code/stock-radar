@@ -3,6 +3,8 @@ Each channel turns on automatically when its keys exist in .env."""
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -25,12 +27,20 @@ def _chunks(text: str, size: int) -> list[str]:
     return parts
 
 
-def send_telegram(token: str, chat_id: str, text: str) -> bool:
+def quiet_now(now: datetime | None = None) -> bool:
+    """At night and from Friday afternoon to Saturday night (Israel time) nothing rings: the exchange is closed and
+    there is nothing to do with the list until the next trading day."""
+    t = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Asia/Jerusalem"))
+    return t.hour >= 22 or t.hour < 7 or (t.weekday() == 4 and t.hour >= 14) or (t.weekday() == 5 and t.hour < 20)
+
+
+def send_telegram(token: str, chat_id: str, text: str, silent: bool = False) -> bool:
     ok = True
     for part in _chunks(text, 3800):
         try:
             r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                              data={"chat_id": chat_id, "text": part, "disable_web_page_preview": True}, timeout=30)
+                              data={"chat_id": chat_id, "text": part, "disable_web_page_preview": True,
+                                    "disable_notification": silent}, timeout=30)
             ok &= r.ok
             if not r.ok:
                 log.warning("טלגרם החזיר שגיאה: %s", r.text[:200])
@@ -55,12 +65,13 @@ def send_whatsapp(phone: str, apikey: str, text: str) -> bool:
     return ok
 
 
-def send_all(settings, text: str) -> list[str]:
-    sent = []
+def send_all(settings, text: str, urgent: bool = False) -> list[str]:
+    """urgent: a test message the user asked for right now, rings at any hour."""
+    sent, quiet = [], not urgent and quiet_now()
     tok, chat = settings.secret("TELEGRAM_BOT_TOKEN"), settings.secret("TELEGRAM_CHAT_ID")
-    if tok and chat and send_telegram(tok, chat, text):
+    if tok and chat and send_telegram(tok, chat, text, silent=quiet):
         sent.append("טלגרם")
     phone, key = settings.secret("CALLMEBOT_PHONE"), settings.secret("CALLMEBOT_APIKEY")
-    if phone and key and send_whatsapp(phone, key, text):
+    if phone and key and not quiet and send_whatsapp(phone, key, text):   # this service cannot send without a ring
         sent.append("וואטסאפ")
     return sent
