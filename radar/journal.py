@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS outcomes (
     ret21 REAL, spy21 REAL, PRIMARY KEY (run_date, ticker));
 CREATE TABLE IF NOT EXISTS review_log (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, kind TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS profiles (
+    ticker TEXT PRIMARY KEY, name TEXT, sector TEXT, industry TEXT, country TEXT, market_cap REAL, updated TEXT);
 CREATE TABLE IF NOT EXISTS tg_mentions (
     url TEXT, ticker TEXT, name TEXT, channel TEXT, date TEXT, headline TEXT, seen TEXT, PRIMARY KEY (url, ticker));
 CREATE TABLE IF NOT EXISTS tg_reads (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, mode TEXT, posts INT, per TEXT);

@@ -127,7 +127,7 @@ window.RadarTrain = function (api) {
       icon: '<circle cx="24" cy="24" r="16"/><circle cx="18" cy="20" r="4.5"/><circle cx="30" cy="20" r="4.5"/><circle cx="24" cy="30" r="4.5"/>',
       art: () => svg(`<circle cx="80" cy="75" r="44" stroke="${C.line}" stroke-width="3"/><circle cx="80" cy="75" r="30" fill="${C.amber}" stroke="none" opacity=".9"/><circle cx="215" cy="75" r="26" stroke="${C.line}" stroke-width="3"/><circle cx="215" cy="75" r="13" fill="${C.amber}" stroke="none" opacity=".9"/><text x="80" y="142" text-anchor="middle" fill="${C.ink}" stroke="none" font-size="14" font-family="Rubik">מניה רגועה</text><text x="215" y="142" text-anchor="middle" fill="${C.ink}" stroke="none" font-size="14" font-family="Rubik">מניה סוערת</text>`),
       body: `<p>כבל בוחרים לפי הזרם. כמות מניות בוחרים לפי המרחק לסטופ: כמה כסף מוכנים להפסיד בעסקה, חלקי המרחק מהמחיר לסטופ.</p><p>ככה מניה סוערת, עם סטופ רחוק, מקבלת פחות כסף, וכל עסקה מסכנת אותו סכום. ומעל הכול יש מפסק ראשי: לא יותר מ־5% מהתיק במניה אחת. מי ששומר על זה שורד עשר טעויות ברצף.</p>`,
-      demo: 'size', q: ['לאחת סטופ של 5%, לשנייה של 15%. באותו סיכון, איפה שמים יותר כסף?', ['בראשונה, פי 3', 'בשנייה, היא תעלה יותר', 'אותו סכום בשתיהן'], 0, 'אותו הפסד אפשרי, מרחק קטן פי 3, ולכן פי 3 כסף.'] },
+      demo: 'size', q: ['לאחת סטופ של 20%, לשנייה של 40%. באותו סיכון, איפה שמים יותר כסף?', ['בראשונה, פי 2', 'בשנייה, היא תעלה יותר', 'אותו סכום בשתיהן'], 0, 'אותו הפסד אפשרי, מרחק קטן פי 2, ולכן פי 2 כסף.'] },
     { id: 'ratio', name: 'מספיק לצדוק בפחות מחצי', sub: 'אם הזכיות גדולות מההפסדים',
       icon: '<path d="M24 8v32M12 40h24M10 16h28"/><path d="M10 16l-5 11h10zM38 16l-5 11h10z"/>',
       art: () => svg(`<rect x="70" y="16" width="70" height="86" fill="${C.good}" opacity=".32" stroke="none"/><rect x="190" y="102" width="70" height="39" fill="${C.bad}" opacity=".45" stroke="none"/><path d="M30 102h270" stroke="${C.ink}" stroke-width="2"/><text x="105" y="66" text-anchor="middle" fill="${C.good}" stroke="none" font-size="18" font-weight="700" font-family="B612">+28%</text><text x="225" y="128" text-anchor="middle" fill="${C.ink}" stroke="none" font-size="18" font-weight="700" font-family="B612">-13%</text><text x="105" y="122" text-anchor="middle" fill="${C.ink}" stroke="none" font-size="13" font-family="Rubik">47% זכיות</text><text x="225" y="92" text-anchor="middle" fill="${C.ink}" stroke="none" font-size="13" font-family="Rubik">53% הפסדים</text>`),
@@ -169,7 +169,7 @@ window.RadarTrain = function (api) {
       body: `<p>לפני קנייה כותבים שלוש שורות: למה, איפה הסטופ, ומה ישכנע אותי שטעיתי. אחרי חודש קוראים שוב. בלי יומן זוכרים רק את ההצלחות.</p><p>באפליקציה זה קיים: בכל מניה יש "הדעה שלך", והיא בודקת אחר כך מי צדק, אתה או הרדאר.</p>`,
       q: ['מתי כותבים את הסיבה לקנייה?', ['לפני הקנייה', 'אחרי שרואים מה קרה', 'רק אם העסקה הפסידה'], 0, 'אחרי שיודעים את התוצאה, הסיבה תמיד נראית ברורה.'] },
   ];
-  const demo = { size: 12, ratio: 47, win: 28, hole: 30, trades: 56, cost: 0.4, luck: null };
+  const demo = { size: 30, ratio: 47, win: 28, hole: 30, trades: 56, cost: 0.4, luck: null };
   const LOSS = 12.8;                 // the average loss of the study, in percent
   // results of real trades from the practice cases, for the luck demo: 100 trades, 5% of the account in each
   const pool = () => (bank ? bank.cases.filter((c) => c.p).map((c) => c.r) : []);
@@ -184,7 +184,7 @@ window.RadarTrain = function (api) {
     const money = (x) => N(`${Math.round(x).toLocaleString('en-US')}$`);
     if (k === 'size') {
       const lose = z.account * z.risk / 100, put = lose / (demo.size / 100), cap = z.account * z.maxPos / 100;
-      return `<div class="card demo">${rng('size', 2, 25, 1, demo.size, `המרחק לסטופ: ${N(pct(demo.size / 100))}`)}<div class="demo-out">תיק של ${money(z.account)}, מוכנים להפסיד ${money(lose)}: שמים במניה <b>${money(Math.min(put, cap))}</b>${put > cap ? ` (הגבול: ${N(`${z.maxPos}%`)} מהתיק למניה אחת)` : ''}.</div></div>`;
+      return `<div class="card demo">${rng('size', 10, 50, 1, demo.size, `המרחק לסטופ: ${N(pct(demo.size / 100))}`)}<div class="demo-out">תיק של ${money(z.account)}, מוכנים להפסיד ${money(lose)}: שמים במניה <b>${money(Math.min(put, cap))}</b>${put > cap ? ` (הגבול: ${N(`${z.maxPos}%`)} מהתיק למניה אחת)` : ''}.</div></div>`;
     }
     if (k === 'ratio') {
       const p = demo.ratio / 100, ev = (p * demo.win - (1 - p) * LOSS) / 100;

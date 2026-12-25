@@ -119,7 +119,7 @@ def scan_json(res: dict) -> dict:
         "model": res.get("model"), "method": res.get("method"),
         "health": res.get("health"),
         "review": review_brief(res.get("review")),
-        "degraded": res.get("degraded") or [], "pick_mode": res.get("pick_mode"), "band_frac": res.get("band_frac"),
+        "degraded": res.get("degraded") or [], "paper_ok": bool(res.get("paper_ok", True)), "pick_mode": res.get("pick_mode"), "band_frac": res.get("band_frac"),
         "telegram": res.get("telegram"),
         "plan": {k: (res.get("plan") or {}).get(k) for k in ("key", "stop_atr", "target_r", "window", "trail_atr", "he")}
         if res.get("plan") else None,

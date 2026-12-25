@@ -625,7 +625,7 @@ def run(journal, panel, fpanel, today: date, settings, model) -> dict:
     review["score"] = score
 
     # 1b. the same, for each way of choosing separately: what an older version chose says little about today's method
-    review["methods"] = by_method(picks_all)
+    review["methods"] = by_method(df[df["pick"] == 1])
 
     # 2. final results of the plan (closed picks)
     closed = picks_all[picks_all["status"] == "closed"]
@@ -769,15 +769,18 @@ def method_name(mode: str | None) -> str:
 
 
 def by_method(picks: pd.DataFrame) -> list[dict]:
-    """Results of each way of choosing, newest first: graded after a month, and all of its picks until today."""
+    """Results of each way of choosing, newest first: graded after a month, and all of its picks until today.
+    Ideas are counted inside each method: a stock the old method already held is a new idea of the new method."""
     if picks.empty or "mode" not in picks:
         return []
     out = []
     for m, g in picks.groupby(picks["mode"].fillna("score")):
+        first, last = str(g["run_date"].min()), str(g["run_date"].max())       # the days this method chose the list
+        g = ideas(g) if "ticker" in g else g
         P, now = g[g["ret21"].notna()], g[g["ret"].notna()]
         Q = g[g["ret63"].notna()] if "ret63" in g else g.iloc[0:0]
         beat = lambda a, b: float((a > b).mean()) if len(a) else None  # noqa: E731
-        out.append({"key": m, "name": method_name(m), "since": str(g["run_date"].min()), "last": str(g["run_date"].max()),
+        out.append({"key": m, "name": method_name(m), "since": first, "last": last,
                     "n": int(len(g)), "graded": int(len(P)), "ret21": _mt(P["ret21"])["mean"],
                     "spy21": _mt(P["spy21"])["mean"], "beat21": beat(P["ret21"], P["spy21"]),
                     "edge": _mt(P["rx21"])["mean"], "t": _mt(P["rx21"])["t"],

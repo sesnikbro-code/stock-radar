@@ -195,6 +195,16 @@ class TestByMethod(unittest.TestCase):
         self.assertEqual((out[1]["target"], out[1]["stop"]), (3, 2))
         self.assertIn("מומנטום רגוע", method_name("rule:calm_momentum"))
 
+    def test_a_stock_the_old_method_held_is_a_new_idea_of_the_new_one(self):
+        from radar.review import by_method
+        nan = [np.nan] * 3
+        df = pd.DataFrame({"ticker": ["XERS", "XERS", "XERS"], "mode": ["rule:calm_momentum", "rule:calm_momentum", "rule:calm_liquid"],
+                           "run_date": ["2026-12-19", "2026-12-22", "2026-12-25"], "ret21": nan, "spy21": nan, "rx21": nan, "ret63": nan,
+                           "spy63": nan, "ret": nan, "spy": nan, "status": ["open"] * 3, "exit_date": [None] * 3, "kind": [0] * 3})
+        m = {x["key"]: x for x in by_method(df)}
+        self.assertEqual((m["rule:calm_liquid"]["n"], m["rule:calm_liquid"]["since"]), (1, "2026-12-25"))
+        self.assertEqual((m["rule:calm_momentum"]["n"], m["rule:calm_momentum"]["last"]), (1, "2026-12-22"))
+
     def test_the_three_month_grade(self):
         from radar.review import by_method
 
@@ -249,6 +259,71 @@ class TestFixedMethod(unittest.TestCase):
         self.assertLessEqual(df.loc[sc.index, "atr_pct"].max(), df["atr_pct"].quantile(0.61))
         calm = rules.score_day(df, "calm_momentum").dropna()
         self.assertTrue(set(sc.index) <= set(calm.index))
+
+
+class TestCompanyMemory(unittest.TestCase):
+    """Yahoo refuses the company details on some runs: the sectors must not disappear with them."""
+
+    def setUp(self):
+        from radar.journal import Journal
+        self.d = tempfile.TemporaryDirectory()
+        self.j = Journal(Path(self.d.name) / "j.sqlite")
+
+    def tearDown(self):
+        self.j.close()
+        self.d.cleanup()
+
+    @staticmethod
+    def td(ticker, info=None, sic=None, name=None):
+        from radar.util import TickerData
+        return TickerData(ticker=ticker, name=name or ticker, cik=1, price=10.0, tech={}, prices=pd.DataFrame(), info=info or {}, sic=sic)
+
+    def test_remembered_and_completed(self):
+        from radar import profiles
+
+        good = self.td("AAA", {"sector": "Healthcare", "industry": "Biotechnology", "country": "Israel", "marketCap": 5e9,
+                               "longName": "Aaa Bio"}, name="Aaa Bio")
+        self.assertEqual(profiles.remember(self.j, [good, self.td("BBB")], date(2026, 12, 24)), 1)
+        known = profiles.load(self.j)
+        a, b, c = self.td("AAA", name="AAA BIO INC"), self.td("BBB", sic="7372"), self.td("CCC")
+        got = [profiles.complete(x, known, date(2026, 12, 28)) for x in (a, b, c)]
+        self.assertEqual(got, ["memory", "sic", None])
+        self.assertEqual((a.name, a.info["sector"], a.info["industry"], a.info["marketCap"]), ("Aaa Bio", "Healthcare", "Biotechnology", 5e9))
+        self.assertEqual(b.info["sector"], "Technology")
+        old = self.td("AAA")
+        profiles.complete(old, known, date(2027, 3, 1))
+        self.assertEqual(old.info["sector"], "Healthcare")
+        self.assertNotIn("marketCap", old.info)                # the value may have changed a lot since
+        self.assertIsNone(profiles.complete(good, known, date(2026, 12, 28)))     # what Yahoo sent is never replaced
+
+    def test_first_filled_from_the_saved_days(self):
+        from radar import profiles
+
+        h = Path(self.d.name) / "history"
+        h.mkdir()
+        day = lambda d, r: (h / f"{d}.json").write_text(json.dumps({"date": d, "results": r}, ensure_ascii=False), encoding="utf-8")  # noqa: E731
+        day("2026-12-21", [{"ticker": "OLD", "name": "Old Co", "sector": "אנרגיה", "industry": "זהב", "market_cap": 3e9},
+                           {"ticker": "TWO", "name": "Two", "sector": "אנרגיה"}])
+        day("2026-12-22", [{"ticker": "TWO", "name": "Two", "sector": "בריאות", "industry": "ביוטכנולוגיה"}, {"ticker": "NON", "sector": ""}])
+        k = profiles.load(self.j, h)
+        self.assertEqual((k["OLD"]["sector"], k["OLD"]["industry"], k["TWO"]["sector"]), ("Energy", "Gold", "Healthcare"))
+        self.assertNotIn("NON", k)
+        self.assertEqual(set(profiles.load(self.j)), {"OLD", "TWO"})              # kept in the journal
+
+    def test_names_and_codes(self):
+        from radar import profiles
+        self.assertEqual([profiles.clean_name(x) for x in ("Viridian Therapeutics, Inc.\\DE", "MANHATTAN ASSOCIATES INC", "GLAUKOS Corp",
+                                                           "AT&T INC.", "NVIDIA Corp", "Fox plc")],
+                         ["Viridian Therapeutics, Inc.", "Manhattan Associates Inc", "Glaukos Corp", "AT&T Inc.", "Nvidia Corp", "Fox plc"])
+        self.assertEqual([profiles.sic_sector(x) for x in ("1311", "2834", "3674", "6022", "6798", "4911", None, "9999")],
+                         ["Energy", "Healthcare", "Technology", "Financial Services", "Real Estate", "Utilities", "", ""])
+
+    def test_missing_analysts_do_not_stop_the_paper_account(self):
+        from radar.pipeline import data_quality
+        h = {"n": 120, "analysts": 0, "sector": 118, "filings": 118}
+        self.assertEqual(len(data_quality(h)), 1)
+        self.assertEqual(data_quality({**h, "analysts": 120}), [])
+        self.assertEqual(len(data_quality({**h, "sector": 0})), 1)
 
 
 class TestPaperTradesBackup(unittest.TestCase):

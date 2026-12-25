@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import profiles
 from . import review as selfreview
 from . import rules as selrules
 from . import tgwatch
@@ -316,9 +317,9 @@ def data_quality(health: dict) -> list[str]:
     if n < 20:
         return out
     if health.get("analysts", n) < 0.3 * n and health.get("sector", n) < 0.5 * n:
-        out.append("הנתונים מ־Yahoo (אנליסטים, ענף ושווי שוק) לא התקבלו")
+        out.append("Yahoo לא שלחה פרטי חברות ואנליסטים")
     elif health.get("analysts", n) < 0.3 * n:
-        out.append("נתוני האנליסטים לא התקבלו")
+        out.append("Yahoo לא שלחה נתוני אנליסטים")
     if health.get("filings", n) < 0.3 * n:
         out.append("דיווחי SEC לא התקבלו")
     return out
@@ -542,6 +543,18 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
                 progress(i, len(futs))
             elif i % 20 == 0:
                 log.info("נאספו נתונים ל־%d/%d מניות", i, len(futs))
+    # the company details: what Yahoo sent is remembered, what it did not send comes from earlier scans
+    from_yahoo = sum(1 for td in tds if td.info.get("sector"))
+    try:
+        if not demo:
+            known = profiles.load(journal, settings.root / "docs" / "data" / "history")
+            profiles.remember(journal, tds, today)
+            filled = [x for x in (profiles.complete(td, known, today) for td in tds) if x]
+            if filled:
+                log.info("פרטי חברה שלא הגיעו מ־Yahoo הושלמו: %d מסריקות קודמות, %d לפי קוד הענף ב־SEC",
+                         filled.count("memory"), filled.count("sic"))
+    except Exception as e:  # noqa: BLE001 - only a convenience: the scan goes on without it
+        log.warning("השלמת פרטי החברות נכשלה: %s", e)
     min_cap = filters.get("min_market_cap") or 0
     tds = [td for td in tds if tickers or td.ticker in watch or not num(td.info.get("marketCap"))
            or num(td.info.get("marketCap")) >= min_cap]
@@ -668,14 +681,18 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
               "insider_sec": sum(1 for td in tds if td.insider_source == "SEC"),
               "analysts": sum(1 for td in tds if td.details.get("eps_trend") is not None),
               "options": sum(1 for td in tds if td.details.get("options")),
-              "sector": sum(1 for td in tds if td.info.get("sector")),
+              "sector": sum(1 for td in tds if td.info.get("sector")), "sector_yahoo": from_yahoo,
               "telegram": len(tg_posts) if tg_on else None, "price_fixes": sum(price_fixes.values()),
               "funds": sum(1 for r in results if r.get("fund"))}
     degraded = data_quality(health) if not tickers else []
     if partial_day and not tickers:
         degraded.append(partial_day)
+    # A rule picks by prices alone, so missing analysts don't change its list and paper trades may be opened. Without the
+    # last day's prices, the sectors or the SEC filings (takeovers) the list can be wrong: nothing is bought.
+    paper_ok = not degraded or (rule_active and not partial_day and not data_quality({**health, "analysts": health["n"]}))
     if degraded:
-        log.warning("הסריקה חלקית: %s. לא נפתחות עסקאות בתיק הנייר, וריצת הגיבוי תנסה שוב.", "; ".join(degraded))
+        log.warning("הסריקה חלקית: %s. %sריצת הגיבוי תנסה שוב.", "; ".join(degraded),
+                    "" if paper_ok else "לא נפתחות עסקאות בתיק הנייר, ו")
     max_picks = settings.get("scan.max_picks")
     min_up = settings.get("scan.min_upside_score")
     if ctx.regime.get("risk_off") and settings.get("scan.fewer_picks_in_risk_off", False):
@@ -785,7 +802,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         if n_eval:
             log.info("נבדקו %d המלצות עבר מול התוצאה בפועל", n_eval)
         if settings.get("paper.enabled"):
-            if not degraded:   # partial data: no new positions until a full scan
+            if paper_ok:   # partial data: no new positions until a full scan
                 journal.paper_open(picks, today, settings.get("paper.max_open_positions"), bar_date=t_last.date(),
                                    max_new=int(settings.get("paper.max_new_per_day") or 0), plan=plan,
                                    mode=pick_mode)
@@ -813,7 +830,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     journal.close()
     return {"date": run_day, "bar_date": t_last.date(), "session": session, "ctx": ctx, "results": results,
             "picks": picks, "weights": weights, "factors": factors,
-            "health": health, "review": review, "degraded": degraded, "plan": plan,
+            "health": health, "review": review, "degraded": degraded, "paper_ok": paper_ok, "plan": plan,
             "telegram": tg_sum, "telegram_feed": tg_feed,
             "pick_mode": "model" if model_mode else "rule" if rule_mode else "score",
             "band_frac": model.band_frac if model_mode else float(rule.get("band_frac") or 0.026) if rule_mode else None,

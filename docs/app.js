@@ -422,11 +422,14 @@
     if (st && st.ok === false) out.push(banner('bad', 'הריצה האחרונה בענן לא הסתיימה', `${st.message || ''} (${ago(st.finished)})`));
     else if (st && st.ok && st.mode === 'setup' && (!state.data || daysSince(st.finished) < 0.2)) out.push(banner('good', state.data ? 'העדכון הותקן' : 'ההתקנה הצליחה', st.message));
     const deg = (state.data && state.data.degraded) || [];
-    if (deg.length && !state.demo) out.push(banner('warn', 'הסריקה חלקית', `${deg.join('. ')}. לא נפתחו עסקאות חדשות בתיק הנייר, והריצה הבאה תשלים את החסר.`));
+    // one notice, not two: a missing day and missing details are said together
+    const noPrices = deg.some((x) => /מחירי הסגירה/.test(x)), other = deg.filter((x) => !/מחירי הסגירה/.test(x));
+    const stale = !state.demo && isStale() && !job;
+    if (other.length && !state.demo && !stale) out.push(banner('warn', 'בסריקה חסרים נתונים', `${other.join('. ')}. ${state.data.paper_ok === false ? 'לכן לא נפתחו עסקאות חדשות בחשבון הנייר. ' : 'הבחירות עצמן לא מושפעות: הן לפי מחירים. '}הסריקה הבאה תשלים.`));
     if (state.viewing) out.push(banner('warn', `מוצגת הסריקה מ־${dmy(state.viewing)}`, '', '<div style="margin-top:8px"><button class="btn small ghost" data-act="today-latest">חזרה לסריקה האחרונה</button></div>'));
     if (state.demo) out.push(banner('info', 'נתוני דמו', 'המניות כאן בדויות (DMO). מניות אמיתיות יופיעו אחרי הסריקה הראשונה בענן.'));
-    else if (isStale() && !job) {
-      out.push(banner('warn', `הסריקה של ${dayName(lastClose().date)} עוד לא הגיעה`, `מוצגת הסגירה של ${dmy(barDate(state.data))}. ${cloudReady() ? 'אפשר להפעיל אותה עכשיו, 20 דקות בערך.' : 'GitHub מפעיל אותה באיחור. היא תופיע לבד.'}`,
+    else if (stale) {
+      out.push(banner('warn', `הסריקה של ${dayName(lastClose().date)} עוד לא הגיעה`, `מוצגת הסגירה של ${dmy(barDate(state.data))}. ${cloudReady() ? 'אפשר להפעיל אותה עכשיו, 20 דקות בערך.' : noPrices ? 'המחירים עוד לא הגיעו מ־Yahoo. ננסה שוב לבד.' : 'GitHub מפעיל אותה באיחור. היא תופיע לבד.'}`,
         cloudReady() ? '<div style="margin-top:8px"><button class="btn small ghost" data-run="scan">הפעל סריקה עכשיו</button></div>' : ''));
     }
     return out.join('');
