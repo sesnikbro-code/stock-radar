@@ -838,6 +838,10 @@ def conclusions(rv: dict) -> list[dict]:
     out = []
     add = lambda tone, text: out.append({"tone": tone, "text": text})  # noqa: E731
     c, s, fin = rv.get("counts") or {}, rv.get("score") or {}, rv.get("final") or {}
+    ms = rv.get("methods") or []
+    if len(ms) > 1 and not ms[0].get("graded") and any(m.get("graded") for m in ms[1:]):
+        since = "/".join(reversed(str(ms[0]["since"])[5:10].split("-")))
+        add("info", f"השיטה שבוחרת היום חדשה (מ־{since}). המספרים כאן הם של השיטות הקודמות, שהוחלפו.")
     if not c.get("graded"):
         nxt = c.get("next_check")
         add("info", f"עוד לא עבר מספיק זמן לבדיקה: כל המלצה נבדקת אחרי 21 ימי מסחר (בערך חודש)"

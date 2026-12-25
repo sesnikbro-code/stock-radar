@@ -205,6 +205,15 @@ class TestByMethod(unittest.TestCase):
         self.assertEqual((m["rule:calm_liquid"]["n"], m["rule:calm_liquid"]["since"]), (1, "2026-12-25"))
         self.assertEqual((m["rule:calm_momentum"]["n"], m["rule:calm_momentum"]["last"]), (1, "2026-12-22"))
 
+    def test_the_conclusions_say_when_the_numbers_are_of_older_methods(self):
+        from radar.review import conclusions
+        old = {"key": "score", "graded": 63, "since": "2026-10-08", "last": "2026-12-01"}
+        new = {"key": "rule:calm_liquid", "graded": 0, "since": "2026-12-25", "last": "2026-12-25"}
+        base = {"counts": {"graded": 97}, "score": {}, "final": {}}
+        self.assertIn("מ־25/12", conclusions({**base, "methods": [new, old]})[0]["text"])
+        self.assertFalse(any("שהוחלפו" in x["text"] for x in conclusions({**base, "methods": [{**new, "graded": 12}, old]})))
+        self.assertFalse(any("שהוחלפו" in x["text"] for x in conclusions({**base, "methods": [old]})))
+
     def test_the_three_month_grade(self):
         from radar.review import by_method
 
