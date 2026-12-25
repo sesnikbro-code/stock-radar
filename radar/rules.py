@@ -18,6 +18,9 @@ import pandas as pd
 
 # key -> (Hebrew name, one-line explanation shown in the app)
 RULES = {
+    "calm_liquid": ("מומנטום רגוע בנזילות",
+                    "מניות במגמה עולה, בחצי הקרוב לשיא השנתי, לא מהתנודתיות ומהחצי הנסחר יותר. מדורגות לפי העלייה "
+                    "בחצי השנה האחרונה, בלי החודש האחרון"),
     "calm_momentum": ("מומנטום רגוע",
                       "מניות במגמה עולה, בחצי הקרוב לשיא השנתי ולא מהתנודתיות – מדורגות לפי העלייה בחצי השנה האחרונה"),
     "calm_near_high": ("קרובה לשיא ורגועה",
@@ -29,7 +32,7 @@ RULES = {
     "score_no_lottery": ("הציון הטכני בלי מניות קיצוניות",
                          "הציון הטכני של המערכת, אחרי שמוציאים את המניות התנודתיות ביותר ואת הרחוקות מהשיא"),
 }
-NEEDS = ["mom_6_1", "rs_63", "ret_21", "dist_high", "above_50", "trend_50_200", "squeeze", "atr_pct"]
+NEEDS = ["mom_6_1", "rs_63", "ret_21", "dist_high", "above_50", "trend_50_200", "squeeze", "atr_pct", "log_dollar_vol"]
 
 
 def _rk(s: pd.Series) -> pd.Series:
@@ -42,6 +45,9 @@ def score_day(df: pd.DataFrame, key: str) -> pd.Series:
     up = df["trend_50_200"] == 1
     if key == "calm_momentum":
         ok = up & (atr <= 0.6) & (near >= 0.5)
+        s = _rk(df["mom_6_1"])
+    elif key == "calm_liquid":
+        ok = up & (atr <= 0.6) & (near >= 0.5) & (_rk(df["log_dollar_vol"]) >= 0.5)
         s = _rk(df["mom_6_1"])
     elif key == "calm_near_high":
         ok = up
@@ -66,6 +72,25 @@ def score_panel(T: pd.DataFrame, key: str) -> pd.Series:
     for _p, g in T.groupby("pos", sort=False):
         out.loc[g.index] = score_day(g, key)
     return out
+
+
+# The method and the way out, fixed by the study of 25/12/2026: 5,900 stocks, 2012-2026, about 600 combinations of ways
+# to choose, kinds of stocks and exits. What decided was not the best curve but what helped in (almost) every
+# combination and period: a far emergency stop with a long holding time beat the 2.5-swing stop with a target for every
+# way of choosing, and so did the more traded half of the stocks. The numbers are in docs/data/research.json.
+PLANS = {
+    "calm_liquid": {"key": "hold", "stop_atr": 5.0, "target_r": None, "target_pct": None, "window": 126, "trail_atr": None,
+                    "he": "מחזיקים 6 חודשים, סטופ חירום של 5 תנודות יומיות, בלי יעד"},
+}
+
+
+def pinned(settings) -> dict | None:
+    """The fixed method from config.yaml (scan.method), or None for 'auto'."""
+    key = str(settings.get("scan.method") or "auto")
+    if key not in PLANS:
+        return None
+    return {"key": key, "he": RULES[key][0], "why": RULES[key][1], "plan": dict(PLANS[key]), "passed": True,
+            "band_frac": float(settings.get("scan.band_frac") or 0.0243)}
 
 
 def label(key: str | None) -> str | None:

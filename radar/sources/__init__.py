@@ -56,6 +56,10 @@ class LiveSources:
     def prices(self, tickers, period="2y", use_cache=True):
         return self.market.download_prices(list(tickers), period=period, use_cache=use_cache)
 
+    def fill_day(self, panel, day, names):
+        """The last trading day asked again for the stocks that came without it."""
+        return self.market.fill_day(panel, day, names)
+
     @property
     def train_http(self) -> Http:
         """Big one-off downloads for model training go to a temporary folder, so the daily cloud cache stays small."""

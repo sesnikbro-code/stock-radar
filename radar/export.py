@@ -101,7 +101,7 @@ def scan_json(res: dict) -> dict:
                                for k, v in sorted(learning["signals"].items(), key=lambda x: -x[1]["ic"])]
     return {
         "schema": SCHEMA, "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "date": res["date"], "demo": bool(res.get("demo")), "version": __version__,
+        "date": res["date"], "bar_date": res.get("bar_date"), "demo": bool(res.get("demo")), "version": __version__,
         "counts": {"universe": res["n_universe"], "screened": res["n_screened"], "deep": res["n_deep"],
                    "picks": len(res["picks"])},
         "market": {"label": ctx.regime.get("label"), "score": ctx.regime.get("score"),

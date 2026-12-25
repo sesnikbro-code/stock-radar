@@ -33,6 +33,7 @@ from .signals import SIGNAL_LABELS
 from .util import clip, num, pct
 
 EARLY = 21            # trading days: the first, unbiased grade of every recommendation
+QUARTER = 63          # trading days: the grade that counts for a method that holds for months
 IDEA_GAP = 21         # calendar days: the same stock recommended again within 3 weeks is the same idea
 PRIOR_N = 100         # how many live trades the test result of a probability level is worth (shrinkage)
 MIN_IDEAS = 20        # ideas needed before the review judges anything
@@ -214,13 +215,17 @@ def _unpacker(conn):
     return unpack
 
 
+PRED_COLS = ("run_date, ticker, bar_date, pick, why_not, price, atr, cost, prob, exp_ret, bucket, model, upside, risk, "
+             "sector, earnings_date, risk_off, ext50, feats, signals, pros, plan, tg, mode")
+
+
 def _sig_scores(signals: dict) -> dict:
     """Signal score where the signal had data (confidence > 0), None where it did not."""
     return {k: (round(float(s.score), 3) if s.conf > 0 else None) for k, s in (signals or {}).items()}
 
 
 def record(journal, today: date, bar_date: date, results: list[dict], ctx, model, cost_base: float,
-           plan: dict | None = None) -> int:
+           plan: dict | None = None, mode: str | None = None) -> int:
     """Store what the scan predicted for every stock it analysed in depth."""
     from .train import trade_costs
 
@@ -240,10 +245,9 @@ def record(journal, today: date, bar_date: date, results: list[dict], ctx, model
             r.get("sector") or "", str(ed)[:10] if ed else None, risk_off, num(r.get("ext50")),
             _pack(conn, "feat", feats, cache), _pack(conn, "sig", _sig_scores(r.get("signals")), cache),
             json.dumps((r.get("why") or {}).get("pros", [])[:3], ensure_ascii=False) if r.get("pick") else None,
-            plan_text(plan), r.get("tg_n")))
+            plan_text(plan), r.get("tg_n"), mode))
     journal.conn.execute("DELETE FROM predictions WHERE run_date=?", (today.isoformat(),))
-    journal.conn.executemany("INSERT OR REPLACE INTO predictions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                             rows)
+    journal.conn.executemany(f"INSERT OR REPLACE INTO predictions ({PRED_COLS}) VALUES ({','.join('?' * 24)})", rows)
     journal.conn.commit()
     return len(rows)
 
@@ -282,8 +286,8 @@ def _backfill(conn, panel, fpanel, cost_base: float) -> int:
             pros = []
         rows.append((run_date, t, bar, int(pick or 0), None if pick else "unknown", price, atr, cost, None, None, None,
                      None, up, risk, "", None, None, None, feats, _pack(conn, "sig", unpack("sig", sig), cache),
-                     json.dumps(pros, ensure_ascii=False) if pick else None, None, None))
-    conn.executemany("INSERT OR REPLACE INTO predictions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+                     json.dumps(pros, ensure_ascii=False) if pick else None, None, None, None))
+    conn.executemany(f"INSERT OR REPLACE INTO predictions ({PRED_COLS}) VALUES ({','.join('?' * 24)})", rows)
     conn.commit()
     return len(rows)
 
@@ -299,7 +303,8 @@ def update_outcomes(journal, panel, fpanel, settings) -> int:
     _backfill(conn, panel, fpanel, cost_base)
     rows = conn.execute("""SELECT p.run_date, p.ticker, p.bar_date, p.atr, p.cost, p.plan FROM predictions p
         LEFT JOIN outcomes o ON o.run_date=p.run_date AND o.ticker=p.ticker
-        WHERE p.atr > 0 AND p.bar_date IS NOT NULL AND (o.ticker IS NULL OR o.status='open' OR o.ret21 IS NULL)""").fetchall()
+        WHERE p.atr > 0 AND p.bar_date IS NOT NULL
+          AND (o.ticker IS NULL OR o.status='open' OR o.ret21 IS NULL OR o.ret63 IS NULL)""").fetchall()
     if not rows:
         return 0
     O, H, L, C = (panel[x] for x in ("Open", "High", "Low", "Close"))
@@ -328,6 +333,8 @@ def update_outcomes(journal, panel, fpanel, settings) -> int:
         res = simulate_trades(*mats, atr, [p], w, k, target_r, None, cost, spy_o, spy_c, trail)
         r21 = (simulate_trades(*mats, atr, [p], min(EARLY, window), k, target_r, None, cost, spy_o, spy_c, trail)
                if avail >= min(EARLY, window) else None)
+        r63 = (simulate_trades(*mats, atr, [p], min(QUARTER, window), k, target_r, None, cost, spy_o, spy_c, trail)
+               if avail >= min(QUARTER, window) else None)
         for j, r in enumerate(g):
             ret = res["ret"][0, j]
             if not np.isfinite(ret):
@@ -344,8 +351,12 @@ def update_outcomes(journal, panel, fpanel, settings) -> int:
                         float(e * (1 + ret + c)), kind if closed else 0, float(ret), float(res["r"][0, j]), held,
                         num(res["spy"][0, j]), float((hi - e) / risk) if risk > 0 and np.isfinite(hi) else None,
                         num(r21["ret"][0, j]) if r21 is not None else None,
-                        num(r21["spy"][0, j]) if r21 is not None else None))
-    conn.executemany("INSERT OR REPLACE INTO outcomes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", out)
+                        num(r21["spy"][0, j]) if r21 is not None else None,
+                        num(r63["ret"][0, j]) if r63 is not None else None,
+                        num(r63["spy"][0, j]) if r63 is not None else None))
+    conn.executemany("INSERT OR REPLACE INTO outcomes (run_date, ticker, status, entry_date, entry, stop, target, exit_date, "
+                     "exit, kind, ret, r, days, spy, mfe_r, ret21, spy21, ret63, spy63) "
+                     f"VALUES ({','.join('?' * 19)})", out)
     conn.commit()
     return len(out)
 
@@ -353,7 +364,7 @@ def update_outcomes(journal, panel, fpanel, settings) -> int:
 # ------------------------------------------------------------------ analysis helpers
 def _frame(conn) -> pd.DataFrame:
     q = """SELECT p.*, o.status, o.entry_date, o.entry, o.stop, o.target, o.exit_date, o.exit, o.kind, o.ret, o.r,
-                  o.days, o.spy, o.mfe_r, o.ret21, o.spy21
+                  o.days, o.spy, o.mfe_r, o.ret21, o.spy21, o.ret63, o.spy63
            FROM predictions p LEFT JOIN outcomes o ON o.run_date=p.run_date AND o.ticker=p.ticker"""
     df = pd.read_sql_query(q, conn)
     if df.empty:
@@ -363,7 +374,7 @@ def _frame(conn) -> pd.DataFrame:
     F = pd.DataFrame([unpack("feat", x) for x in df["feats"]], index=df.index)
     F = F[[c for c in F.columns if c not in df.columns]]
     df = pd.concat([df, F.apply(pd.to_numeric, errors="coerce")], axis=1)
-    for c in ("ret", "ret21", "spy", "spy21", "mfe_r", "prob", "exp_ret", "kind", "days"):
+    for c in ("ret", "ret21", "spy", "spy21", "ret63", "spy63", "mfe_r", "prob", "exp_ret", "kind", "days"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
     m = df["ret21"].notna()
     df["rx21"] = np.nan
@@ -591,11 +602,12 @@ def run(journal, panel, fpanel, today: date, settings, model) -> dict:
     others_all = ideas(df[df["pick"] == 0])
     cand_all = ideas(df)
     P, N, Cn = (x[x["ret21"].notna()] for x in (picks_all, others_all, cand_all))
-    pending = df[df["ret21"].isna() & df["bar_date"].notna()]
+    # the next recommendations to be graded. A stock that left the exchange never gets a grade, so old ones don't count
+    pending = pd.to_datetime(df.loc[df["ret21"].isna() & df["bar_date"].notna(), "bar_date"])
+    pending = pending[pending > pd.Timestamp(today) - pd.Timedelta(days=45)]
     next_check = None
     if len(pending):
-        nb = pd.Timestamp(min(pending["bar_date"])) + pd.Timedelta(days=31)
-        next_check = nb.date()
+        next_check = max((pending.min() + pd.Timedelta(days=31)).date(), today)
     review["counts"] = {"recorded": int(len(df)), "ideas": int(len(cand_all)), "pick_ideas": int(len(picks_all)),
                         "first": str(df["run_date"].min()), "graded": int(len(Cn)), "graded_picks": int(len(P)),
                         "next_check": next_check}
@@ -611,6 +623,9 @@ def run(journal, panel, fpanel, today: date, settings, model) -> dict:
     score["verdict"] = ("none" if len(P) < MIN_IDEAS else "good" if (edge["t"] or 0) >= 2
                         else "bad" if (edge["t"] or 0) <= -2 else "unclear")
     review["score"] = score
+
+    # 1b. the same, for each way of choosing separately: what an older version chose says little about today's method
+    review["methods"] = by_method(picks_all)
 
     # 2. final results of the plan (closed picks)
     closed = picks_all[picks_all["status"] == "closed"]
@@ -741,6 +756,38 @@ def run(journal, panel, fpanel, today: date, settings, model) -> dict:
     review["conclusions"] = conclusions(review)
     review["log"] = _save_state(conn, prev, state, today, log_texts)
     return review
+
+
+def method_name(mode: str | None) -> str:
+    """How a day's picks were chosen, in Hebrew."""
+    from .rules import label
+
+    m = str(mode or "score")
+    if m.startswith("rule:"):
+        return f"הכלל '{label(m[5:])}'"
+    return {"model": "מודל הסיכוי", "score": "הציון המשולב"}.get(m, m)
+
+
+def by_method(picks: pd.DataFrame) -> list[dict]:
+    """Results of each way of choosing, newest first: graded after a month, and all of its picks until today."""
+    if picks.empty or "mode" not in picks:
+        return []
+    out = []
+    for m, g in picks.groupby(picks["mode"].fillna("score")):
+        P, now = g[g["ret21"].notna()], g[g["ret"].notna()]
+        Q = g[g["ret63"].notna()] if "ret63" in g else g.iloc[0:0]
+        beat = lambda a, b: float((a > b).mean()) if len(a) else None  # noqa: E731
+        out.append({"key": m, "name": method_name(m), "since": str(g["run_date"].min()), "last": str(g["run_date"].max()),
+                    "n": int(len(g)), "graded": int(len(P)), "ret21": _mt(P["ret21"])["mean"],
+                    "spy21": _mt(P["spy21"])["mean"], "beat21": beat(P["ret21"], P["spy21"]),
+                    "edge": _mt(P["rx21"])["mean"], "t": _mt(P["rx21"])["t"],
+                    "graded63": int(len(Q)), "ret63": _mt(Q["ret63"])["mean"] if len(Q) else None,
+                    "spy63": _mt(Q["spy63"])["mean"] if len(Q) else None, "beat63": beat(Q["ret63"], Q["spy63"]) if len(Q) else None,
+                    "now_n": int(len(now)), "now_ret": _mt(now["ret"])["mean"], "now_spy": _mt(now["spy"])["mean"],
+                    "now_beat": beat(now["ret"], now["spy"]), "open": int((g["status"] == "open").sum()),
+                    "target": int(((g["status"] == "closed") & (g["kind"] == 1)).sum()),
+                    "stop": int(((g["status"] == "closed") & (g["kind"] == -1)).sum())})
+    return sorted(out, key=lambda x: x["last"], reverse=True)
 
 
 def _changes(prev: dict, state: dict) -> list[tuple[str, str]]:

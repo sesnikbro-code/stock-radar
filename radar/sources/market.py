@@ -203,6 +203,62 @@ class YahooMarket:
                 pickle.dump(panel, fh)
         return panel
 
+    def fill_day(self, panel: dict[str, pd.DataFrame], day, names: list[str], chunk: int = 200) -> tuple[dict, int]:
+        """Yahoo sometimes answers without the last trading day for most stocks. Asks again for that day only: first
+        the daily prices of the last week, then the day built from its hourly prices. Returns the panel and how many
+        stocks were filled."""
+        ts = pd.Timestamp(str(day)[:10])
+        if ts not in panel["Close"].index:
+            for f in FIELDS:
+                panel[f] = panel[f].reindex(panel[f].index.union([ts])).sort_index()
+        todo, filled = list(names), 0
+
+        def put(one: pd.DataFrame, t: str) -> bool:
+            row = one.dropna(subset=["Close"])
+            if row.empty or t not in panel["Close"].columns:
+                return False
+            for f in FIELDS:
+                panel[f].loc[ts, t] = float(row[f].iloc[-1])
+            return True
+
+        for kind in ("1d", "60m"):
+            left = []
+            for i in range(0, len(todo), chunk):
+                batch = todo[i:i + chunk]
+                span = {"start": (ts - pd.Timedelta(days=7 if kind == "1d" else 0)).date().isoformat(),
+                        "end": (ts + pd.Timedelta(days=1)).date().isoformat()}
+                try:
+                    df = self.yf.download(batch, interval=kind, auto_adjust=True, group_by="column", threads=True,
+                                          progress=False, **span)
+                    raw = df.index.tz_convert("America/New_York").tz_localize(None) if getattr(df.index, "tz", None) \
+                        else df.index
+                    df.index = pd.to_datetime(raw)
+                    p = to_panel(df, batch)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("השלמת היום האחרון (%s) נכשלה: %s", kind, e)
+                    left += batch
+                    continue
+                for t in batch:
+                    if t not in p["Close"].columns:
+                        left.append(t)
+                        continue
+                    one = pd.DataFrame({f: p[f][t] for f in FIELDS if t in p[f].columns})
+                    one = one[one.index.normalize() == ts].dropna(subset=["Close"])
+                    if kind == "60m" and len(one) >= 3:
+                        one = pd.DataFrame({"Open": [one["Open"].iloc[0]], "High": [one["High"].max()],
+                                            "Low": [one["Low"].min()], "Close": [one["Close"].iloc[-1]],
+                                            "Volume": [one["Volume"].sum()]})
+                    elif kind == "60m":
+                        one = one.iloc[0:0]
+                    if put(one, t):
+                        filled += 1
+                    else:
+                        left.append(t)
+            todo = left
+            if not todo:
+                break
+        return panel, filled
+
     # ------------------------------------------------------------ details
     def _options_summary(self, t, price: float | None) -> dict | None:
         exps = _safe(lambda: list(t.options), [])
