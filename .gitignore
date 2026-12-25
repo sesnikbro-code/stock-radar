@@ -9,3 +9,6 @@ reports/
 .radar_mode
 *.zip
 .radar_rc
+
+rdata/
+__pycache__/
