@@ -33,6 +33,8 @@ DEFAULTS: dict = {
     "scan": {
         "top_candidates": 100,
         "max_picks": 10,
+        "method": "calm_liquid",      # the way of choosing, fixed by the long study; "auto" = the monthly training decides
+        "fewer_picks_in_risk_off": False,  # the study: buying less in a weak market cost more than it saved
         "min_screened": 800,          # fewer stocks with prices than this = Yahoo sent a partial answer: no new list
         "min_upside_score": 60,
         "max_risk_score": 80,
@@ -104,7 +106,7 @@ DEFAULTS: dict = {
         "risk_per_trade_pct": 1.0,
         "atr_stop_multiple": 2.5,
         "target_r": 3.0,              # target = 3 x the distance to the stop
-        "max_position_pct": 10.0,
+        "max_position_pct": 5.0,
         "earnings_blackout_days": 5,
     },
     "paper": {

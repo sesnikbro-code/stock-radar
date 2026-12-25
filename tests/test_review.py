@@ -138,7 +138,9 @@ def _seed(j: Journal, n_days=12, per_day=40, bad_key="atr_pct", seed=1):
     cols = ("run_date, ticker, bar_date, pick, why_not, price, atr, cost, prob, exp_ret, bucket, model, upside, risk, "
             "sector, earnings_date, risk_off, ext50, feats, signals, pros, plan, tg")
     j.conn.executemany(f"INSERT INTO predictions ({cols}) VALUES ({','.join('?' * 23)})", pred)
-    j.conn.executemany("INSERT INTO outcomes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", out)
+    cols = ("run_date, ticker, status, entry_date, entry, stop, target, exit_date, exit, kind, ret, r, days, spy, mfe_r, "
+            "ret21, spy21")
+    j.conn.executemany(f"INSERT INTO outcomes ({cols}) VALUES ({','.join('?' * 17)})", out)
     j.conn.commit()
 
 

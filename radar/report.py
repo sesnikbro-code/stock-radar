@@ -251,8 +251,8 @@ def alert_text(res: dict, max_items: int = 10) -> str:
     hot = [th["he"] for th in sorted(ctx.themes.values(), key=lambda x: -x["ratio"]) if th["ratio"] >= 1.25]
     if hot:
         lines.append("מוקדי מתיחות בעלייה: " + ", ".join(hot[:3]))
-    model = res.get("model") or {}
-    if not res.get("demo") and not model.get("passed"):
+    model, method = res.get("model") or {}, res.get("method") or {}
+    if not res.get("demo") and (method.get("pinned") or not model.get("passed")):
         lines.append("המערכת עוד לא הוכיחה יתרון על המדד: זו רשימה לבדיקה ולתיק נייר, לא לקנייה.")
     lines.append("")
     picks = res["picks"][:max_items]
@@ -266,6 +266,8 @@ def alert_text(res: dict, max_items: int = 10) -> str:
             line += f", סטופ מוצע {plan['stop']:.2f}$"
         if plan.get("target"):
             line += f", יעד {plan['target']:.2f}$"
+        elif plan.get("days"):
+            line += f", בלי יעד, עד {round(plan['days'] / 21)} חודשים"
         lines.append(line)
         if r.get("prob") is not None and r.get("prob_base"):
             lines.append(f"{prob_label(r)}: {r['prob']:.0%} (ממוצע {r['prob_base']:.0%})")

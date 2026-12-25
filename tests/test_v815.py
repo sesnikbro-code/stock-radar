@@ -23,6 +23,7 @@ def _settings(d):
     s.cfg["general"]["data_dir"] = str(Path(d) / "data")
     s.cfg["general"]["reports_dir"] = str(Path(d) / "reports")
     s.root = Path(d)
+    s.cfg["scan"]["method"] = "auto"      # these tests check the choice made by the training, as in version 8
     return s
 
 
@@ -32,7 +33,7 @@ def _day(n=200, seed=1):
         "mom_6_1": rng.normal(0.1, 0.3, n), "rs_63": rng.normal(0, 0.2, n), "ret_21": rng.normal(0, 0.1, n),
         "dist_high": -rng.uniform(0, 0.6, n), "above_50": rng.integers(0, 2, n).astype(float),
         "trend_50_200": rng.integers(0, 2, n).astype(float), "squeeze": rng.uniform(0.5, 5, n),
-        "atr_pct": rng.uniform(0.01, 0.1, n), "tech_score": rng.uniform(20, 90, n),
+        "atr_pct": rng.uniform(0.01, 0.1, n), "tech_score": rng.uniform(20, 90, n), "log_dollar_vol": rng.uniform(6.7, 10, n),
     }, index=[f"T{i:03d}" for i in range(n)])
 
 

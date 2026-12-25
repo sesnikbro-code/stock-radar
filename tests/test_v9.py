@@ -160,6 +160,23 @@ class TestJournal(unittest.TestCase):
         self.assertGreaterEqual(a["cash"], 0)
         self.assertEqual(len(a["dates"]), len(a["curve"]))
 
+    def test_every_method_has_its_own_account(self):
+        idx = pd.bdate_range("2026-11-02", periods=30)
+        c = pd.DataFrame({"SPY": np.linspace(100, 110, 30), "OLD": np.linspace(10, 5, 30), "NEW": np.linspace(10, 12, 30)}, index=idx)
+        pick = lambda t: {"ticker": t, "price": 10.0, "atr": 0.5, "plan": {"stop": 7.5, "shares": 100}}  # noqa: E731
+        d = lambda i: idx[i].date()  # noqa: E731
+        hold = {"key": "hold", "stop_atr": 5.0, "target_r": None, "target_pct": None, "window": 126, "trail_atr": None}
+        self.j.paper_open([pick("OLD")], d(1), 20, bar_date=d(0), mode="rule:calm_momentum")
+        self.j.paper_open([pick("NEW")], d(1), 20, bar_date=d(0), plan=hold, mode="rule:calm_liquid")
+        self.assertEqual([p["ticker"] for p in self.j.open_positions("rule:calm_liquid")], ["NEW"])
+        self.j.conn.execute("UPDATE paper SET status='open', entry_date=?, last_price=entry_price", (d(1).isoformat(),))
+        pos = {x["ticker"]: x for x in self.j.paper_summary(c["SPY"])["open_positions"]}
+        self.assertEqual((pos["NEW"]["mode"], pos["NEW"]["days"], pos["NEW"]["target"]), ("rule:calm_liquid", 126, None))
+        new, both = (self.j.paper_account({"Close": c}, 50000, 0.0, mode=m) for m in ("rule:calm_liquid", None))
+        self.assertGreater(new["ret"], 0)
+        self.assertLess(both["ret"], new["ret"])               # the old method's loss is not counted against the new one
+        self.assertIsNone(self.j.paper_account({"Close": c}, 50000, 0.0, mode="rule:none"))
+
 
 class TestByMethod(unittest.TestCase):
     def test_methods_are_not_mixed(self):
@@ -177,6 +194,73 @@ class TestByMethod(unittest.TestCase):
         self.assertAlmostEqual(out[1]["beat21"], 3 / 6)
         self.assertEqual((out[1]["target"], out[1]["stop"]), (3, 2))
         self.assertIn("מומנטום רגוע", method_name("rule:calm_momentum"))
+
+    def test_the_three_month_grade(self):
+        from radar.review import by_method
+
+        n = 4
+        df = pd.DataFrame({"mode": ["rule:calm_liquid"] * n, "run_date": ["2026-12-28", "2026-12-28", "2026-12-29", "2027-04-01"],
+                           "ret21": [0.02, 0.01, -0.01, np.nan], "spy21": [0.01] * 3 + [np.nan], "rx21": [0.0] * 3 + [np.nan],
+                           "ret63": [0.10, -0.05, np.nan, np.nan], "spy63": [0.03, 0.03, np.nan, np.nan], "ret": [0.1, -0.05, 0.0, 0.0],
+                           "spy": [0.03] * n, "status": ["open"] * n, "kind": [0] * n})
+        m = by_method(df)[0]
+        self.assertEqual((m["n"], m["graded"], m["graded63"]), (4, 3, 2))
+        self.assertAlmostEqual(m["ret63"], 0.025)
+        self.assertAlmostEqual(m["spy63"], 0.03)
+        self.assertAlmostEqual(m["beat63"], 0.5)
+        self.assertEqual(m["since"], "2026-12-28")
+
+
+class TestFixedMethod(unittest.TestCase):
+    def test_the_scan_uses_the_method_and_its_plan(self):
+        from radar.pipeline import run_scan
+        from radar.settings import load_settings
+
+        with tempfile.TemporaryDirectory() as d:
+            s = load_settings(root=ROOT)
+            s.cfg["general"]["data_dir"], s.cfg["general"]["reports_dir"], s.root = str(Path(d) / "data"), str(Path(d) / "r"), Path(d)
+            self.assertEqual(s.get("scan.method"), "calm_liquid")
+            res = run_scan(s, demo=True, model_path=Path(d) / "none.json")     # no trained model is needed
+            self.assertEqual(res["pick_mode"], "rule")
+            self.assertEqual((res["method"]["key"], res["method"]["pinned"], res["method"]["active"]), ("calm_liquid", True, True))
+            self.assertEqual((res["plan"]["stop_atr"], res["plan"]["target_r"], res["plan"]["window"]), (5.0, None, 126))
+            self.assertTrue(res["picks"])
+            for r in res["picks"]:
+                p = r["plan"]
+                self.assertIsNone(p["target"])
+                self.assertEqual(p["days"], 126)
+                self.assertLessEqual(p["pct_of_account"], 0.0501)      # 20 positions of 5%
+                self.assertAlmostEqual((r["price"] - p["stop"]) / r["atr"], 5.0, delta=0.1)
+                self.assertTrue(r["in_band"])
+            from radar.export import scan_json
+            out = scan_json(res)
+            self.assertEqual(str(out["bar_date"]), out["spark_dates"][-1])
+            json.dumps(out, default=str)
+
+    def test_the_liquid_half_only(self):
+        from radar import rules
+
+        rng, n = np.random.default_rng(2), 400
+        df = pd.DataFrame({"mom_6_1": rng.normal(0.1, 0.3, n), "dist_high": -rng.uniform(0, 0.5, n), "trend_50_200": 1.0,
+                           "squeeze": 1.0, "atr_pct": rng.uniform(0.01, 0.1, n), "log_dollar_vol": rng.uniform(6.7, 10, n)})
+        sc = rules.score_day(df, "calm_liquid").dropna()
+        self.assertGreater(len(sc), 20)
+        self.assertGreaterEqual(df.loc[sc.index, "log_dollar_vol"].min(), df["log_dollar_vol"].quantile(0.49))
+        self.assertLessEqual(df.loc[sc.index, "atr_pct"].max(), df["atr_pct"].quantile(0.61))
+        calm = rules.score_day(df, "calm_momentum").dropna()
+        self.assertTrue(set(sc.index) <= set(calm.index))
+
+
+class TestPaperTradesBackup(unittest.TestCase):
+    def test_a_paper_trade_travels_with_the_notes(self):
+        import notes
+        snap = {"date": "2026-12-23", "price": 15.15, "stop": 13.6, "target": None, "days": 126, "out": 16.1,
+                "out_spy": 700.5, "shares": 330}
+        out = notes.clean([["mjk3abcd12", "GDYN", "2026-12-25T01:00:00.000Z", "buy", "", snap]])
+        self.assertEqual(out[0]["stance"], "buy")
+        self.assertEqual(out[0]["snap"]["stop"], 13.6)
+        self.assertEqual((out[0]["snap"]["target"], out[0]["snap"]["out_spy"]), (None, 700.5))
+        self.assertNotIn("shares", out[0]["snap"])         # amounts stay on the phone
 
 
 class TestQuietHours(unittest.TestCase):

@@ -435,9 +435,13 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
                           f"הריצה הבאה תנסה שוב.")
     ranked = tech_df.sort_values("tech_score", ascending=False)
     top_n = settings.get("scan.top_candidates")
+    # version 9: the method is fixed by the long study (2012-2026, docs/data/research.json). 'auto' in config.yaml goes
+    # back to letting the monthly 5-year training choose between the model and the simple rules.
+    pinned = selrules.pinned(settings)
     spy_all = panel["Close"]["SPY"] if "SPY" in panel["Close"].columns else None
     # picks come from the model when it passed its test (and the self-review did not find it failing live)
-    use_model = (model is not None and model.quality > 0 and bool(settings.get("scan.pick_by_model", True))
+    use_model = (pinned is None and model is not None and model.quality > 0
+                 and bool(settings.get("scan.pick_by_model", True))
                  and not (rstate.get("drift") == "bad" and rstate.get("model_id") == mid))
     # 8.16: when the model and a simple rule both passed, the one that beat the average stock by more in its WEAKER
     # period picks (the steadier one, not the one with the luckier half)
@@ -456,7 +460,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             log.warning("דירוג המודל לכל השוק נכשל, הבחירה חוזרת לציון המשולב: %s", e)
             pre = None
     # no tested model: a simple rule that passed the same 5-year test picks instead (radar/rules.py)
-    rule = model.rule if model is not None else None
+    rule = pinned or (model.rule if model is not None else None)
     use_rule = (not (use_model and pre is not None) and not (use_model and tickers) and rule is not None
                 and bool(settings.get("scan.pick_by_rule", True)))
     rpre, rule_band = None, None
@@ -560,6 +564,8 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     elif rstate.get("drift") == "bad" and rstate.get("model_id") == mid:
         weights["model"] *= 0.5  # the self-review found that this model picks worse live than it rejects
         log.info("הביקורת העצמית מצאה שהמודל מצליח בפועל פחות מבבדיקה – המשקל שלו הוקטן בחצי עד האימון הבא")
+    if rule_active:
+        weights["model"] = 0.0
     spark_idx = panel["Close"].index[-SPARK_DAYS:]
     industry = {}
     if model is not None and model.meta.get("industry_map"):
@@ -672,7 +678,7 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
         log.warning("הסריקה חלקית: %s. לא נפתחות עסקאות בתיק הנייר, וריצת הגיבוי תנסה שוב.", "; ".join(degraded))
     max_picks = settings.get("scan.max_picks")
     min_up = settings.get("scan.min_upside_score")
-    if ctx.regime.get("risk_off"):
+    if ctx.regime.get("risk_off") and settings.get("scan.fewer_picks_in_risk_off", False):
         max_picks, min_up = max(1, max_picks // 2), min_up + 5
     model_mode = use_model and pre is not None and not tickers
     rule_mode = rule_active and not tickers
@@ -789,8 +795,10 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             paper = journal.paper_summary(spy, settings.get("risk.target_r") if settings.get("paper.take_profit") else None,
                                           default_plan=base_plan(settings))
             try:
-                paper["account"] = journal.paper_account(panel, float(settings.get("risk.account_size") or 50000),
-                                                         float(settings.get("train.cost_pct") or 0.2) / 100)
+                acct, cost_ = float(settings.get("risk.account_size") or 50000), float(settings.get("train.cost_pct") or 0.2) / 100
+                paper["account"] = journal.paper_account(panel, acct, cost_, mode=pick_mode)   # today's method alone
+                paper["all_time"] = journal.paper_account(panel, acct, cost_)                  # everything since the start
+                paper["mode"] = pick_mode
             except Exception as e:  # noqa: BLE001
                 log.warning("חישוב חשבון הנייר נכשל: %s", e)
         try:
@@ -813,16 +821,23 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
             "n_deep": len(tds), "demo": demo, "single": bool(tickers),
             "rules": ("model" if (model_mode or (tickers and rank_ref is not None)) else "rule" if rule_active
                       else "score"),
-            "model": _model_summary(model), "method": _method_summary(model, rule_active),
+            "model": _model_summary(model), "method": _method_summary(model, rule_active, pinned),
             "spark_dates": [d.strftime("%Y-%m-%d") for d in spark_idx],
             # S&P 500 on the same days: the saved-stocks tab compares a stock with the index since it was saved
             "spy_closes": [None if pd.isna(v) else round(float(v), 4) for v in spy.reindex(spark_idx).values]
             if spy is not None else []}
 
 
-def _method_summary(model: ProbModel | None, rule_active: bool) -> dict | None:
-    """The simple rules checked on 5 years of history: which one picks today, or that none passed."""
+def _method_summary(model: ProbModel | None, rule_active: bool, pinned: dict | None = None) -> dict | None:
+    """The simple rules checked on 5 years of history: which one picks today, or that none passed.
+    pinned: the method fixed by the long study; the monthly 5-year check is then only a second opinion."""
     r = (model.meta.get("rule") if model is not None else None) or {}
+    tried = [{k: x.get(k) for k in ("key", "he", "sel_ret", "fin_ret", "edge_sel", "edge_fin")} for x in r.get("rules") or []]
+    if pinned:
+        return {"active": bool(rule_active), "passed": True, "pinned": True, "key": pinned["key"],
+                "label": selrules.label(pinned["key"]), "why": selrules.RULES[pinned["key"]][1],
+                "plan": pinned["plan"].get("he"), "tried": tried, "all_ret": (r.get("all_fin") or {}).get("ret"),
+                "model_passed": bool(model is not None and model.quality > 0)}
     if not r:
         return None
     fin, all_fin = r.get("fin") or {}, r.get("all_fin") or {}

@@ -68,6 +68,7 @@ class TestPenaltyInScoreMode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             s = load_settings(root=ROOT)
             s.cfg["general"]["data_dir"] = str(Path(d) / "data")
+            s.cfg["scan"]["method"] = "auto"
             s.root = Path(d)
             res = run_scan(s, demo=True)                      # no model: picks by the combined score
             self.assertEqual(res["pick_mode"], "score")

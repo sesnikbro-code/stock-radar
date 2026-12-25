@@ -26,6 +26,7 @@ def _settings(d):
     s.cfg["general"]["data_dir"] = str(Path(d) / "data")
     s.cfg["general"]["reports_dir"] = str(Path(d) / "reports")
     s.root = Path(d)
+    s.cfg["scan"]["method"] = "auto"      # these tests check the choice made by the training, as in version 8
     return s
 
 

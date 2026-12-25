@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backs up the user's opinions on stocks (written in the app) to docs/data/notes.json.
+"""Backs up the user's opinions on stocks and paper trades (made in the app) to docs/data/notes.json.
 
 The app can start a cloud run with two fields only, and the 'symbols' field lets through capital letters, digits,
 dots and dashes. So the app packs the list: JSON, compressed (raw deflate) when the phone can, written in base32
@@ -16,9 +16,13 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-MAX_NOTES = 300
+MAX_NOTES = 450
 SNAP_KEYS = {"date": str, "price": (int, float), "upside": (int, float), "risk": (int, float), "pick": bool,
-             "why_not": str, "tg_n": (int, float), "spy": (int, float), "gen": str}
+             "why_not": str, "tg_n": (int, float), "spy": (int, float), "gen": str,
+             # a paper trade (stance 'buy'): its plan and, once closed, how it ended. No amounts of money.
+             "stop": (int, float), "target": (int, float), "days": (int, float), "out": (int, float),
+             "out_spy": (int, float),
+             "out_date": str, "out_why": str, "held": (int, float)}
 
 
 def unpack(tokens: list[str]) -> dict:
@@ -45,7 +49,7 @@ def clean(rows: list) -> list[dict]:
             continue
         if not (isinstance(ts, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+Z?", ts)):
             continue
-        stance = stance if stance in ("up", "down", "flat") else None
+        stance = stance if stance in ("up", "down", "flat", "buy") else None
         text = str(text or "")[:1000]
         if snap is not None:
             snap = {k: v for k, v in snap.items() if k in SNAP_KEYS and (v is None or isinstance(v, SNAP_KEYS[k]))}

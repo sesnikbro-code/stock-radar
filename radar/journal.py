@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS tg_reads (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TE
 HORIZONS = (30, 90)
 # columns added after a table was first created (older journals get them on open)
 ADDED_COLUMNS = [("predictions", "plan", "TEXT"), ("paper", "plan", "TEXT"), ("predictions", "tg", "INT"),
-                 ("predictions", "mode", "TEXT"), ("paper", "mode", "TEXT"), ("paper", "value", "REAL")]
+                 ("predictions", "mode", "TEXT"), ("paper", "mode", "TEXT"),
+                 ("outcomes", "ret63", "REAL"), ("outcomes", "spy63", "REAL")]
 
 
 def plan_text(plan: dict | None) -> str | None:
@@ -266,15 +267,19 @@ class Journal:
         cols = [d[1] for d in self.conn.execute("PRAGMA table_info(paper)")]
         return [dict(zip(cols, r)) for r in self.conn.execute(f"SELECT * FROM paper {where} ORDER BY entry_date, id")]
 
-    def open_positions(self) -> list[dict]:
-        return self._rows("WHERE status IN ('open', 'pending')")
+    def open_positions(self, mode: str | None = None) -> list[dict]:
+        """mode: only the positions one way of choosing opened."""
+        rows = self._rows("WHERE status IN ('open', 'pending')")
+        return rows if mode is None else [r for r in rows if r.get("mode") == mode]
 
     def paper_open(self, picks: list[dict], today: date, max_open: int, bar_date: date | None = None,
                    max_new: int = 0, plan: dict | None = None, mode: str | None = None) -> int:
         """bar_date: the day of the last prices the scan used (the order fills on the next trading day's open).
         max_new: at most this many new positions a day (0 = no limit), so the portfolio keeps taking new picks
-        over time instead of filling up on the first day."""
-        held = {p["ticker"] for p in self.open_positions()}
+        over time instead of filling up on the first day.
+        mode: the way of choosing. Each one fills its own account, so an old method's positions don't take the place
+        of the new one's."""
+        held = {p["ticker"] for p in self.open_positions(mode)}
         n_open = len(held)
         ref = (bar_date or today).isoformat()
         # a second scan of the same trading day must not buy another round of new positions
@@ -376,11 +381,12 @@ class Journal:
         self.conn.commit()
 
     def paper_account(self, panel: dict[str, pd.DataFrame], account: float, cost: float = 0.002,
-                      max_points: int = 260) -> dict | None:
+                      max_points: int = 260, mode: str | None = None) -> dict | None:
         """The paper trades as one real account: it starts with `account` dollars, buys only with the cash it has (a
         trade that finds less cash is smaller, one that finds none is skipped), pays the trading costs, and is worth
-        cash + stocks at every close. Next to it the same money in the S&P 500 from the same day."""
-        rows = self._rows("WHERE status IN ('open','closed')")
+        cash + stocks at every close. Next to it the same money in the S&P 500 from the same day.
+        mode: only the trades of one way of choosing."""
+        rows = [r for r in self._rows("WHERE status IN ('open','closed')") if mode is None or r.get("mode") == mode]
         C = panel["Close"]
         if not rows or C.empty or "SPY" not in C.columns:
             return None
@@ -460,9 +466,10 @@ class Journal:
                 return None
             return (r["entry_price"] + tr_ * (r["entry_price"] - r["initial_stop"])
                     if tr_ and r["initial_stop"] and r["entry_price"] > r["initial_stop"] else None)
+        days = lambda r: (plan_from_text(r.get("plan"), default_plan) or {}).get("window")  # noqa: E731
         pos = lambda r, st: {"ticker": r["ticker"], "entry": r["entry_price"], "last": r["last_price"],  # noqa: E731
                              "stop": r["stop"], "target": tgt(r), "since": r["entry_date"], "status": st,
-                             "shares": r["shares"],
+                             "shares": r["shares"], "mode": r.get("mode"), "days": days(r),
                              "ret": (r["last_price"] or r["entry_price"]) / r["entry_price"] - 1 if st == "open" else 0.0}
         return {
             "n": len(rows), "open": len(open_), "pending": len(pending), "closed": len(closed), "since": first,
@@ -474,7 +481,7 @@ class Journal:
             "spy_ret": spy_ret,
             "open_positions": [pos(r, "open") for r in open_] + [pos(r, "pending") for r in pending],
             "closed_positions": [{"ticker": r["ticker"], "entry": r["entry_price"], "exit": r["exit_price"],
-                                  "since": r["entry_date"], "until": r["exit_date"], "reason": r["exit_reason"],
+                                  "since": r["entry_date"], "until": r["exit_date"], "reason": r["exit_reason"], "mode": r.get("mode"),
                                   "ret": r["exit_price"] / r["entry_price"] - 1} for r in closed[-30:]][::-1],
         }
 
