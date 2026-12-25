@@ -144,11 +144,15 @@ def main():
         z = np.array([[x[6], x[6] - x[7], x[6] > 0, x[6] > x[7], x[3] == "stop"] for _i, _j, x in played], dtype=float)
         z[:, 0], z[:, 1] = np.clip(z[:, 0], -1, 2), np.clip(z[:, 1], -1, 2)
         mu, sd = z.mean(0), z.std(0)
-        best, pick = None, None
+        seen, once = set(), []                       # a stock appears at most once a year
+        for q, (i, j, _x) in enumerate(played):
+            key = (j, dts[pos[i]].year)
+            if key not in seen:
+                seen.add(key)
+                once.append(q)
+        best, pick, n_want = None, None, min(want[kind], len(once))
         for _ in range(4000):
-            idx = rng.choice(len(z), want[kind], replace=False)
-            if len({(played[q][1], dts[pos[played[q][0]]].year) for q in idx}) < want[kind]:
-                continue
+            idx = rng.choice(once, n_want, replace=False)
             miss = float(np.abs((z[idx].mean(0) - mu) / sd).sum())
             if best is None or miss < best:
                 best, pick = miss, idx
