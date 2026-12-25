@@ -89,64 +89,88 @@ def main():
     log.info("live code check %s", same)
 
     # ---------------------------------------------------------------- practice cases
+    # A small sample can lie: 100 random stocks may have done better than the rule's by luck, and teach the wrong thing.
+    # So thousands of cases of each kind are played first, and of 4,000 random draws the one is kept whose averages are
+    # closest to all of them.
     rng = np.random.default_rng(11)
     W, B, step = PLAN["window"], 126, 2
     last = D.T - W - 2
     vol, mom = E.rk(f["vol126"], e), E.rk(f["r6_1"], e)
     kinds = {"rule": sel, "any": liq & ~sel, "hot": e & (vol > 0.85) & (mom > 0.85) & ~sel}
     want = {"rule": 130, "any": 100, "hot": 70}
-    names = json.loads(Path("rdata/names.json").read_text()) if Path("rdata/names.json").exists() else {}
-    cases, used = [], set()
+    try:
+        from radar.settings import load_settings
+        from radar.sources import get_sources
+        src = get_sources(load_settings(), False, None)
+        names = {t: r["name"] for t, r in src.cik_lookup().items()}
+    except Exception as err:  # noqa: BLE001
+        log.warning("no company names: %s", err)
+        names = {}
+    log.info("company names: %d", len(names))
+    if len(names) < 3000:      # a partial list must not decide which stocks appear
+        names = {}
+    so_, spc = D.O[:, D.ix["SPY"]].astype("float64"), spy_c
+
+    def play(i, j):
+        """One trade from the open of the next day: the path until the stop or the last day."""
+        p = pos[i]
+        o1, a = float(D.O[p + 1, j]), float(f["atr"][i, j])
+        if np.isnan(D.C[p - B:p + 1, j]).any() or not o1 > 0 or not a > 0 or 5 * a >= o1:
+            return None
+        stop, fut, why, k, px = o1 - PLAN["stop_atr"] * a, [], "time", 0, None
+        for d in range(p + 1, p + 1 + W):
+            k += 1
+            op, lo, cl = float(D.O[d, j]), float(D.L[d, j]), float(D.C[d, j])
+            if np.isnan(cl):
+                continue
+            if k > 1 and op <= stop:
+                px, why = op, "stop"
+            elif lo <= stop:
+                px, why = stop, "stop"
+            fut.append(px if px is not None else cl)
+            if px is not None:
+                break
+        if len(fut) < 5:
+            return None
+        px = px if px is not None else fut[-1]
+        return o1, stop, fut, why, k, px, px / o1 - 1 - float(cost[i, j]), float(spc[p + k] / so_[p + 1] - 1)
+
+    cases, out["cases"] = [], {}
     for kind, mask in kinds.items():
         cells = np.argwhere(mask & (pos[:, None] < last) & (pos[:, None] > B + 1))
-        rng.shuffle(cells)
-        n = 0
-        for i, j in cells:
-            if n >= want[kind]:
-                break
+        cells = cells[rng.permutation(len(cells))[:6000]]
+        cells = [(i, j) for i, j in cells if len(D.tickers[j]) <= 5 and (not names or D.tickers[j] in names)]
+        played = [(i, j, x) for i, j in cells if (x := play(i, j)) is not None]
+        z = np.array([[x[6], x[6] - x[7], x[6] > 0, x[6] > x[7], x[3] == "stop"] for _i, _j, x in played], dtype=float)
+        z[:, 0], z[:, 1] = np.clip(z[:, 0], -1, 2), np.clip(z[:, 1], -1, 2)
+        mu, sd = z.mean(0), z.std(0)
+        best, pick = None, None
+        for _ in range(4000):
+            idx = rng.choice(len(z), want[kind], replace=False)
+            if len({(played[q][1], dts[pos[played[q][0]]].year) for q in idx}) < want[kind]:
+                continue
+            miss = float(np.abs((z[idx].mean(0) - mu) / sd).sum())
+            if best is None or miss < best:
+                best, pick = miss, idx
+        out["cases"][kind] = {"played": len(z), "all": dict(zip(("ret", "excess", "win", "beat", "stop"), map(float, mu))),
+                              "kept": dict(zip(("ret", "excess", "win", "beat", "stop"), map(float, z[pick].mean(0))))}
+        for q in pick:
+            i, j, (o1, stop, fut, why, k, px, r, sr) = played[q]
             p, t = pos[i], D.tickers[j]
-            if (t, dts[p].year) in used or len(t) > 5:
-                continue
             c = D.C[p - B:p + 1, j].astype("float64")
-            o1 = float(D.O[p + 1, j])
-            a = float(f["atr"][i, j])
-            if np.isnan(c).any() or not o1 > 0 or not a > 0 or 5 * a >= o1:
-                continue
-            stop, fut, why, k, px = o1 - PLAN["stop_atr"] * a, [], "time", 0, None
-            for d in range(p + 1, p + 1 + W):
-                k += 1
-                op, lo, cl = float(D.O[d, j]), float(D.L[d, j]), float(D.C[d, j])
-                if np.isnan(cl):
-                    continue
-                if k > 1 and op <= stop:
-                    px, why = op, "stop"
-                elif lo <= stop:
-                    px, why = stop, "stop"
-                fut.append(px if px is not None else cl)
-                if px is not None:
-                    break
-            if len(fut) < 5:
-                continue
-            px = px if px is not None else fut[-1]
-            q = p + k
-            so = float(D.O[p + 1, D.ix["SPY"]])
-            spy_r = float(spy_c[q] / so - 1)
-            r = px / o1 - 1 - float(cost[i, j])
-            z = 100 / c[-1]
+            m_ = 100 / c[-1]
             ff = fut[step - 1::step]
             if (len(fut) % step) or not ff:
                 ff.append(fut[-1])
             ff[-1] = px
-            cases.append({"id": len(cases), "t": t, "n": names.get(t, ""), "d": str(dts[p].date()), "c": [round(float(v) * z, 1) for v in c[::step]],
-                          "f": [round(float(v) * z, 1) for v in ff], "k": k, "w": why, "r": round(r, 4), "s": round(spy_r, 4), "p": int(kind == "rule"),
-                          "e": round(o1 * z, 2), "stop": round(1 - stop / o1, 4), "kind": kind,
+            cases.append({"t": t, "n": names.get(t, ""), "d": str(dts[p].date()), "c": [round(float(v) * m_, 1) for v in c[::step]],
+                          "f": [round(float(v) * m_, 1) for v in ff], "k": k, "w": why, "r": round(r, 4), "s": round(sr, 4), "p": int(kind == "rule"),
+                          "e": round(o1 * m_, 2), "stop": round(1 - stop / o1, 4),
                           "x": {"mom": round(float(f["r6_1"][i, j]), 3), "dist": round(float(f["dist_high"][i, j]), 3), "atr": round(float(f["atr_pct"][i, j]), 4),
-                                "spy": round(float(spy_c[p] / spy_c[p - 63] - 1), 3)}})
-            used.add((t, dts[p].year))
-            n += 1
-    g = pd.DataFrame(cases)
-    out["cases"] = {k: {"n": int(len(x)), "ret": float(x["r"].mean()), "excess": float((x["r"] - x["s"]).mean()), "win": float((x["r"] > 0).mean()),
-                        "beat": float((x["r"] > x["s"]).mean()), "stop": float((x["w"] == "stop").mean())} for k, x in g.groupby("kind")}
+                                "spy": round(float(spc[p] / spc[p - 63] - 1), 3)}})
+    rng.shuffle(cases)
+    for n, c in enumerate(cases):
+        c["id"] = n
     Path("results/cases.json").write_text(json.dumps({"made": out["made"], "days": W, "step": step, "cases": cases}, ensure_ascii=False, separators=(",", ":")))
     Path("results/research.json").write_text(json.dumps(out, ensure_ascii=False))
     log.info("done %.1f min, %d cases", (time.time() - t0) / 60, len(cases))
