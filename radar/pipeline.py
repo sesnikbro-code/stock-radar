@@ -15,7 +15,7 @@ from . import profiles
 from . import review as selfreview
 from . import rules as selrules
 from . import tgwatch
-from .dataguard import clean_price_glitches, finished_days, missing_last_day
+from .dataguard import clean_price_glitches, finished_days, missing_last_day, traded_names
 from .features import (EARN, INDUSTRY, INSIDER, INSIDER_HISTORY_DAYS, IndustryPeers, live_features, market_at,
                        tech_frame)
 from .journal import Journal
@@ -401,13 +401,14 @@ def run_scan(settings, demo: bool = False, tickers: list[str] | None = None, pro
     session, partial_day = None, None
     if not getattr(src, "is_demo", False):
         session = last_session()                       # only finished trading days count, and for (almost) all stocks
-        lost = missing_last_day(panel, session, float(filters.get("min_dollar_volume") or 0) / 2)
+        half = float(filters.get("min_dollar_volume") or 0) / 2
+        lost, traded = missing_last_day(panel, session, half), traded_names(panel, session, half)
         n_ok = int(panel["Close"].iloc[-1].notna().sum())
         if len(lost) > max(3, 0.1 * n_ok) or (tickers and lost):
             log.warning("ל־%d מניות חסר המחיר של %s. מבקש אותו שוב מ־Yahoo.", len(lost), session)
             panel, n_fill = src.fill_day(panel, session, lost)
             log.info("הושלמו %d מתוך %d", n_fill, len(lost))
-        panel, day_info = finished_days(panel, session)
+        panel, day_info = finished_days(panel, session, names=traded)
         if day_info["unfinished"]:
             log.info("הבורסה פתוחה עכשיו: היום הנוכחי לא נספר, הסריקה לפי הסגירה של %s", day_info["bar_date"])
         if day_info["bar_date"] and day_info["bar_date"] < session.isoformat():

@@ -55,13 +55,15 @@ def clean_price_glitches(panel: dict[str, pd.DataFrame], jump: float = 0.4, back
     return out, counts
 
 
-def finished_days(panel: dict[str, pd.DataFrame], last, min_share: float = 0.7) -> tuple[dict, dict]:
+def finished_days(panel: dict[str, pd.DataFrame], last, min_share: float = 0.7, names: list[str] | None = None) -> tuple[dict, dict]:
     """Keeps only finished trading days that arrived for (almost) all stocks.
 
     - days after `last` (the last finished session) are dropped: a scan that starts while the market is open would
       otherwise take the half-finished day as if it were closed
     - a last day that is missing for more than 30% of the stocks is dropped too: on 16/12 and 23/12 Yahoo sent it for
-      20 and 7 stocks only, and the scan 'chose' from those. The day before is used and the scan is marked partial."""
+      20 and 7 stocks only, and the scan 'chose' from those. The day before is used and the scan is marked partial.
+    names: the stocks to count. The missing day is asked again for the traded stocks only, so counting all 6,000 (most
+    of the rest hardly trade and are filtered out anyway) would throw away a day that is complete for the scan."""
     C = panel["Close"]
     info = {"expected": str(last)[:10], "unfinished": 0, "missing": 0, "bar_date": None}
     if C.empty:
@@ -70,7 +72,8 @@ def finished_days(panel: dict[str, pd.DataFrame], last, min_share: float = 0.7) 
     days = C.index.normalize()
     keep = days <= cut
     info["unfinished"] = int((~keep).sum())
-    n = C.notna().sum(axis=1).to_numpy()
+    cols = [c for c in (names or []) if c in C.columns]
+    n = (C[cols] if len(cols) >= 20 else C).notna().sum(axis=1).to_numpy()
     end = int(keep.sum())
     while end > 30:
         typical = float(np.median(n[max(0, end - 12):end - 1]))
@@ -85,17 +88,21 @@ def finished_days(panel: dict[str, pd.DataFrame], last, min_share: float = 0.7) 
     return panel, info
 
 
-def missing_last_day(panel: dict[str, pd.DataFrame], day, min_dollar: float = 0.0) -> list[str]:
-    """Stocks that traded the day before `day` and have no price for `day` itself (optionally only liquid ones)."""
+def traded_names(panel: dict[str, pd.DataFrame], day, min_dollar: float = 0.0) -> list[str]:
+    """Stocks with a price on the trading day before `day` and an average turnover of at least `min_dollar` a day."""
     C = panel["Close"]
     before = C.index[C.index.normalize() < pd.Timestamp(str(day)[:10])]
     if not len(before):
         return []
-    ts = pd.Timestamp(str(day)[:10])
-    now = C.loc[C.index.normalize() == ts]
-    has = now.notna().any() if len(now) else pd.Series(False, index=C.columns)
-    ok = C.loc[before[-1]].notna() & ~has
+    ok = C.loc[before[-1]].notna()
     if min_dollar and "Volume" in panel:
-        dv = (C.loc[before[-20:]] * panel["Volume"].reindex(before[-20:])).mean()
-        ok &= dv.reindex(ok.index).fillna(0) >= min_dollar
+        ok &= (C.loc[before[-20:]] * panel["Volume"].reindex(before[-20:])).mean().reindex(ok.index).fillna(0) >= min_dollar
     return [t for t in C.columns if bool(ok.get(t, False))]
+
+
+def missing_last_day(panel: dict[str, pd.DataFrame], day, min_dollar: float = 0.0) -> list[str]:
+    """Stocks that traded the day before `day` and have no price for `day` itself (optionally only liquid ones)."""
+    C = panel["Close"]
+    now = C.loc[C.index.normalize() == pd.Timestamp(str(day)[:10])]
+    has = now.notna().any() if len(now) else pd.Series(False, index=C.columns)
+    return [t for t in traded_names(panel, day, min_dollar) if not bool(has.get(t, False))]

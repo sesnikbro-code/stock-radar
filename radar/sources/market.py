@@ -176,7 +176,7 @@ class YahooMarket:
                         use_cache: bool = True) -> dict[str, pd.DataFrame]:
         tickers = sorted(set(tickers))
         key = hashlib.sha1((",".join(tickers) + period).encode()).hexdigest()[:16]
-        cpath = self.cache_dir / f"prices_{date.today():%Y%m%d}_{key}.pkl"
+        cpath = self._prices_file = self.cache_dir / f"prices_{date.today():%Y%m%d}_{key}.pkl"
         if use_cache and cpath.exists():
             with open(cpath, "rb") as fh:
                 return pickle.load(fh)
@@ -257,6 +257,10 @@ class YahooMarket:
             todo = left
             if not todo:
                 break
+        cached = getattr(self, "_prices_file", None)
+        if filled and cached is not None and cached.exists():     # a second run today finds the day already complete
+            with open(cached, "wb") as fh:
+                pickle.dump(panel, fh)
         return panel, filled
 
     # ------------------------------------------------------------ details

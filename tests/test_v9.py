@@ -73,6 +73,27 @@ class TestFinishedDays(unittest.TestCase):
         p = panel("2026-12-22", names, last_missing=names[-3:])
         self.assertEqual(finished_days(p, "2026-12-22")[1]["bar_date"], "2026-12-22")
 
+    def test_a_day_completed_for_the_traded_stocks_counts(self):
+        """25/12: Yahoo sent 24/12 for nobody, it was completed for all 3,397 traded stocks, and then thrown away because
+        the other 2,600, which hardly trade, still missed it."""
+        from radar.dataguard import traded_names
+        idx = pd.bdate_range("2026-10-01", "2026-12-24")
+        cols = [f"T{i:03}" for i in range(100)]
+        c = pd.DataFrame(20.0, index=idx, columns=cols)
+        v = pd.DataFrame(1e6, index=idx, columns=cols)
+        v[cols[55:]] = 100.0                                   # 45 of 100 hardly trade
+        c.loc[idx[-1]] = np.nan
+        p = {"Close": c, "Open": c.copy(), "High": c.copy(), "Low": c.copy(), "Volume": v}
+        lost, traded = missing_last_day(p, "2026-12-24", 2.5e6), traded_names(p, "2026-12-24", 2.5e6)
+        self.assertEqual((lost, traded), (cols[:55], cols[:55]))
+        for f in ("Close", "Open", "High", "Low"):
+            p[f].loc[idx[-1], lost] = 21.0
+        self.assertEqual(finished_days(p, "2026-12-24")[1]["bar_date"], "2026-12-23")
+        q, info = finished_days(p, "2026-12-24", names=traded)
+        self.assertEqual((info["bar_date"], info["missing"]), ("2026-12-24", 0))
+        p["Close"].loc[idx[-1], cols[10:]] = np.nan             # really missing: the day before is used
+        self.assertEqual(finished_days(p, "2026-12-24", names=traded)[1]["bar_date"], "2026-12-23")
+
     def test_who_misses_the_last_day(self):
         p = panel("2026-12-22", last_missing=("BBB",))
         self.assertEqual(missing_last_day(p, "2026-12-22"), ["BBB"])
