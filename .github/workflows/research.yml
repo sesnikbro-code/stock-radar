@@ -1,0 +1,43 @@
+# Long-history research for the selection method. Runs only on the 'research' branch; never touches the app.
+name: research
+on:
+  push:
+    branches: [research]
+permissions:
+  contents: write
+concurrency: research
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SEC_EMAIL: ${{ secrets.SEC_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: data
+        uses: actions/cache/restore@v4
+        with:
+          path: rdata
+          key: research-data-v1
+      - run: python -m pip install -q --upgrade pip && python -m pip install -q -r requirements.txt pyarrow scipy scikit-learn numba
+      - name: build
+        if: steps.data.outputs.cache-hit != 'true'
+        run: python -m research.build_data
+      - uses: actions/cache/save@v4
+        if: steps.data.outputs.cache-hit != 'true'
+        with:
+          path: rdata
+          key: research-data-v1
+      - name: experiments
+        run: python -m research.run_all
+      - name: save
+        if: always()
+        run: |
+          git config user.name "stock-radar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f results
+          git diff --cached --quiet || git commit -q -m "research results"
+          for i in 1 2 3; do git push -q && break; git pull -q --rebase origin research; done
